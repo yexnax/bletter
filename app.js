@@ -1,5 +1,5 @@
 /* =========================================================
-   브레터 (Bletter) — 크리에이터를 위한 돈 되는 협업·체험단 레터 프론트엔드 (vanilla JS)
+   브레터 (Bletter) — 크리에이터를 위한 협업·콜라보 레터 프론트엔드 (vanilla JS)
    - data/campaigns.json 하나를 불러와 클라이언트에서 즉시 검색·필터·정렬
    - 검색 조건은 URL 쿼리로 공유 가능 (?q=파우치&ch=릴스&sort=deadline)
    ========================================================= */
@@ -14,12 +14,12 @@
   var CFG = Object.assign({
     siteName: "브레터",
     siteNameEn: "Bletter",
-    tagline: "크리에이터를 위한 돈 되는 협업·체험단 레터",
-    headerTagline: "돈 되는 협업·체험단 레터",
+    tagline: "크리에이터를 위한 협업·콜라보 레터",
+    headerTagline: "크리에이터 협업·콜라보 레터",
     description: "",
     contactEmail: "",
     dataUrl: "./data/campaigns.json",
-    popularKeywords: ["파우치", "키티", "치이카와", "마이멜로디", "시나모롤", "리락쿠마", "인스타 피드", "인스타 릴스", "네이버 클립", "배송형", "인천 맛집"],
+    popularKeywords: [],
     adsense: { enabled: false, client: "", slots: { top: "", infeed: "", sidebar: "" } },
     sponsor: { enabled: false, label: "스폰서", title: "", text: "", link: "", image: "" }
   }, window.SITE_CONFIG || {});
@@ -126,22 +126,31 @@
     if (brandNameEl) brandNameEl.textContent = CFG.siteNameEn || CFG.siteName;
     var brandKoEl = $("#brandNameKo");
     if (brandKoEl) brandKoEl.textContent = CFG.siteName;
-    $("#brandTagline").textContent = CFG.headerTagline || CFG.tagline;
-    $("#footerSiteName").textContent = CFG.siteName;
-    $("#footerYear").textContent = String(new Date().getFullYear());
+    var brandTaglineEl = $("#brandTagline");
+    if (brandTaglineEl) brandTaglineEl.textContent = CFG.headerTagline || CFG.tagline;
+    var footerSiteEl = $("#footerSiteName");
+    if (footerSiteEl) footerSiteEl.textContent = CFG.siteName;
+    var footerYearEl = $("#footerYear");
+    if (footerYearEl) footerYearEl.textContent = String(new Date().getFullYear());
     if (CFG.contactEmail) {
       var el = $("#footerContact");
-      el.innerHTML = '광고·제휴·문의: <a href="mailto:' + escapeAttr(CFG.contactEmail) + '" style="color:#FFE875;font-weight:700;text-decoration:underline">' + escapeHtml(CFG.contactEmail) + "</a>";
+      if (el) el.innerHTML = '광고·제휴·문의: <a href="mailto:' + escapeAttr(CFG.contactEmail) + '" style="color:#FFE875;font-weight:700;text-decoration:underline">' + escapeHtml(CFG.contactEmail) + "</a>";
     }
+    // 인기 키워드: popularKeywords가 비어 있으면 .quick-row 자체를 숨기고, 값이 있으면 바로 보여 준다.
     var kw = $("#quickKeywords");
-    kw.innerHTML = "";
-    (CFG.popularKeywords || []).forEach(function (k) {
-      var b = document.createElement("button");
-      b.type = "button";
-      b.textContent = k;
-      b.dataset.keyword = k;
-      kw.appendChild(b);
-    });
+    if (kw) {
+      var quickRow = $("#quickRow") || kw.closest(".quick-row");
+      var keywords = CFG.popularKeywords || [];
+      kw.innerHTML = "";
+      keywords.forEach(function (k) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.textContent = k;
+        b.dataset.keyword = k;
+        kw.appendChild(b);
+      });
+      if (quickRow) quickRow.hidden = keywords.length === 0;
+    }
   }
 
   function escapeHtml(s) {
@@ -221,13 +230,19 @@
   }
 
   function updateStats(data) {
-    var srcCount = (data.sources || []).filter(function (s) { return (s.count || 0) > 0; }).length;
-    $("#statSources").textContent = fmt(srcCount);
-    $("#statTotal").textContent = fmt(ALL.length);
+    // 히어로 부제(#statSources·#statTotal)는 삭제됨 — 남아 있을 때만 갱신한다.
+    var statSourcesEl = $("#statSources");
+    if (statSourcesEl) {
+      var srcCount = (data.sources || []).filter(function (s) { return (s.count || 0) > 0; }).length;
+      statSourcesEl.textContent = fmt(srcCount);
+    }
+    var statTotalEl = $("#statTotal");
+    if (statTotalEl) statTotalEl.textContent = fmt(ALL.length);
     try {
       var when = new Date(data.generatedAt);
       var label = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul" }).format(when);
-      $("#footerMeta").textContent = "데이터 기준: " + label + " (하루 4회 · 6시간마다 자동 갱신)";
+      var footerMetaEl = $("#footerMeta");
+      if (footerMetaEl) footerMetaEl.textContent = "데이터 기준: " + label;
     } catch (e) { /* noop */ }
   }
 
@@ -507,7 +522,7 @@
     } else {
       thumb.classList.add("img-fallback");
     }
-    fb.textContent = (item.site || "체험단").slice(0, 2);
+    fb.textContent = (item.site || "브레터").slice(0, 2);
 
     var dd = ddayInfo(item);
     var ddEl = $(".thumb-dday", thumb);
@@ -607,6 +622,16 @@
   }
 
   /* ------------------------------------------------------------- ads */
+  // 애드센스·스폰서가 모두 꺼져 있으면 광고 자리를 화면에서 숨긴다 (DOM 구조는 유지).
+  function adsActive() {
+    var as = CFG.adsense, sp = CFG.sponsor;
+    if (sp && sp.enabled && sp.title) return true;
+    if (as && as.enabled && as.client && as.slots) {
+      return !!(as.slots.top || as.slots.infeed || as.slots.sidebar);
+    }
+    return false;
+  }
+
   var adsenseLoaded = false;
   function ensureAdsense() {
     if (adsenseLoaded || !CFG.adsense || !CFG.adsense.enabled || !CFG.adsense.client) return;
@@ -654,7 +679,8 @@
       el.classList.add("ad-filled");
       try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) { /* noop */ }
     }
-    // 3) 설정 전이면 CSS 기본 "광고 영역" 자리 표시 유지
+    // 3) 설정 전(또는 이 슬롯용 ID 없음)이면 화면에서 숨긴다
+    el.hidden = true;
   }
 
   /* ----------------------------------------------------------- events */
@@ -695,13 +721,16 @@
       apply({ scrollToResults: true });
     });
 
-    $("#quickKeywords").addEventListener("click", function (e) {
-      var b = e.target.closest("button[data-keyword]");
-      if (!b) return;
-      searchInput.value = b.dataset.keyword;
-      state.q = b.dataset.keyword;
-      apply({ scrollToResults: true });
-    });
+    var quickKeywords = $("#quickKeywords");
+    if (quickKeywords) {
+      quickKeywords.addEventListener("click", function (e) {
+        var b = e.target.closest("button[data-keyword]");
+        if (!b) return;
+        searchInput.value = b.dataset.keyword;
+        state.q = b.dataset.keyword;
+        apply({ scrollToResults: true });
+      });
+    }
 
     bindFilterWrap("#channelFilter", "channels");
     bindFilterWrap("#typeFilter", "types");
@@ -776,8 +805,10 @@
   /* ------------------------------------------------------------- init */
   function init() {
     applyConfig();
+    // 광고 설정이 켜져 있을 때만 광고 슬롯을 화면에 노출한다.
+    document.documentElement.classList.toggle("ads-on", adsActive());
     bindEvents();
-    // 정적 광고 슬롯(상단·사이드바) 채우기 — 설정 전이면 '광고 영역' 자리 표시 유지
+    // 정적 광고 슬롯(상단·사이드바) 채우기 — 설정 전이면 숨김
     $$(".ad-slot[data-ad]").forEach(function (el) { fillAdSlot(el); });
     loadData();
   }

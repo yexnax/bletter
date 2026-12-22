@@ -1,5 +1,5 @@
 /* =========================================================
-   브레터 (Bletter) — 크리에이터를 위한 돈 되는 협업·체험단 레터
+   브레터 (Bletter) — 크리에이터를 위한 협업·콜라보 레터
    버터 옐로 · 에스프레소 · 모던 에디토리얼 테마
    - 타이포: Pretendard Variable(한글) + Space Grotesk(영문 워드마크·숫자)
    - 구성: 에디토리얼 히어로 검색 → 스티키 필터 바 → 썸네일 중심 캠페인 카드
@@ -140,7 +140,7 @@ ul { margin: 0; padding: 0; list-style: none; }
     radial-gradient(760px 300px at 82% -10%, rgba(255, 255, 255, .55), transparent 70%),
     linear-gradient(180deg, #FFE362 0%, #FFEB86 26%, #FFF4C2 62%, #FFFCF3 100%);
   border-bottom: 1px solid var(--line);
-  padding: 26px 0 22px;
+  padding: 26px 0 34px;
 }
 .hero-deco { position: absolute; pointer-events: none; color: var(--ink); }
 .hero-deco-a { width: 170px; height: 170px; right: 5%; top: 20px; transform: rotate(12deg); opacity: .10; }
@@ -164,9 +164,6 @@ ul { margin: 0; padding: 0; list-style: none; }
   -webkit-box-decoration-break: clone; box-decoration-break: clone;
 }
 .hero-title .nowrap { background: none; color: inherit; padding: 0; margin: 0; border-radius: 0; white-space: nowrap; }
-.hero-sub { margin-top: 11px; color: #5E544C; font-size: clamp(13px, 1.5vw, 14.5px); font-weight: 500; max-width: 720px; }
-.hero-sub strong { color: var(--ink); font-weight: 800; }
-
 .search-form {
   position: relative; display: flex; align-items: center; width: 100%; max-width: 680px; height: 60px;
   margin-top: 18px; padding: 6px 6px 6px 50px;
@@ -297,6 +294,8 @@ ul { margin: 0; padding: 0; list-style: none; }
 .active-chip button:hover { background: var(--ink); color: var(--butter-200); }
 
 /* ───────────── Ad slots ───────────── */
+/* adsense·sponsor가 모두 꺼져 있으면 JS가 html에 .ads-on을 붙이지 않아 슬롯이 숨겨진다. */
+html:not(.ads-on) .ad-slot { display: none; }
 .ad-slot {
   position: relative; display: flex; align-items: center; justify-content: center;
   border: 1px dashed var(--line-strong); border-radius: 14px; background: rgba(255, 255, 255, .45);
@@ -479,13 +478,12 @@ ul { margin: 0; padding: 0; list-style: none; }
   .brand-text small { margin-top: 5px; font-size: 9.5px; }
   .brand-ko { display: none; }
   .header-nav .nav-link { padding: 7px 9px; font-size: 12.5px; }
-  .hero { padding: 22px 0 18px; }
+  .hero { padding: 22px 0 28px; }
   .hero-deco-a { width: 96px; height: 96px; right: -12px; top: 6px; }
   .hero-deco-b { display: none; }
   .hero-eyebrow { font-size: 10.5px; padding: 5px 11px 5px 10px; }
   .hero-title { font-size: 25px; margin-top: 11px; }
   .hero-title span { padding: 0 8px 2px; border-radius: 9px; }
-  .hero-sub { font-size: 12.5px; }
   .search-form { height: 56px; padding: 5px 5px 5px 42px; margin-top: 18px; }
   .search-icon { left: 15px; }
   .search-form input { font-size: 14.5px; }

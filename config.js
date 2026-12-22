@@ -4,14 +4,15 @@
 window.SITE_CONFIG = {
   siteName: "브레터",
   siteNameEn: "Bletter",
-  tagline: "크리에이터를 위한 돈 되는 협업·체험단 레터",
-  headerTagline: "돈 되는 협업·체험단 레터",
+  tagline: "크리에이터를 위한 협업·콜라보 레터",
+  headerTagline: "크리에이터 협업·콜라보 레터",
   description: "리뷰노트·링블·디너의여왕·아싸뷰·브랜더진·인포크딜 등 국내 크리에이터·인플루언서 협업·협찬 캠페인을 한 번에 검색하는 무료 레터",
   contactEmail: "",              // 문의·광고 제휴 이메일 (비워 두면 문의 문구 숨김)
   dataUrl: "./data/campaigns.json",
 
-  // 검색창 아래 추천 키워드 (자유롭게 수정)
-  popularKeywords: ["파우치", "키티", "치이카와", "마이멜로디", "시나모롤", "리락쿠마", "인스타 피드", "인스타 릴스", "네이버 클립", "배송형", "인천 맛집"],
+  // 검색창 아래 추천 키워드 — 비워 두면 .quick-row 영역 자체가 숨겨진다.
+  // 나중에 실제 캠페인이 있는 키워드를 넣으면 검색창 아래에 바로 노출된다.
+  popularKeywords: [],
 
   // ── Google AdSense ──────────────────────────────────────────────
   // 승인 후 client(예: "ca-pub-1234567890123456")와 슬롯 ID(data-ad-slot 숫자)를 넣고 enabled: true
