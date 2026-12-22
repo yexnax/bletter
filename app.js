@@ -111,6 +111,15 @@
     if (/원/.test(rt)) return "원";
     return "P";
   }
+  // 정렬용 보상액 — 원고료("원")와 포인트("P")는 같은 돈(1P=1원 상당)으로 보고 합쳐 비교한다.
+  // 제공내역 가치("가치")·제공형·빈 값은 원고료가 아니므로 0(맨 뒤로).
+  function moneyReward(item) {
+    var unit = rewardUnitOf(item);
+    var r = Number(item.reward) || 0;
+    if (r <= 0) return 0;
+    if (unit === "원" || unit === "P") return r;
+    return 0;
+  }
   // 50000 → "5만 원" / 55000 → "5만 5,000원" / 8000 → "8,000원"
   function fmtWon(n) {
     n = Math.round(Number(n) || 0);
@@ -491,6 +500,7 @@
     state.q = (p.get("q") || "").trim();
     $("#searchInput").value = state.q;
     state.sort = p.get("sort") || "deadline";
+    if (state.sort === "reward") state.sort = "cash"; // 예전 '포인트 높은순' 링크 → 통합 정렬
     if (!$("#sortSelect").querySelector('option[value="' + state.sort + '"]')) state.sort = "deadline";
     $("#sortSelect").value = state.sort;
     var view = p.get("view");
@@ -589,9 +599,6 @@
     var rc = item.recruit || 0;
     return ap + (rc > 0 ? Math.min(ap / rc, 300) : 0);
   }
-  function unitReward(item, unit) {
-    return rewardUnitOf(item) === unit ? (item.reward || 0) : -1;
-  }
   var SORTERS = {
     deadline: function (a, b) { return cmpDeadline(a, b) || (popularity(b) - popularity(a)) || ((b.reward || 0) - (a.reward || 0)); },
     popular: function (a, b) { return (popularity(b) - popularity(a)) || ((b.reward || 0) - (a.reward || 0)) || cmpDeadline(a, b); },
@@ -610,18 +617,14 @@
       if (ra !== rb) return ra - rb;
       return cmpDeadline(a, b);
     },
-    // 원고료(현금) 높은순 — 현금 원고료가 아닌 건은 맨 뒤로
+    // 높은 원고료순 — 원고료("원")·포인트("P")를 같은 돈으로 합쳐 큰 순. 제공내역 가치·제공형은 맨 뒤로
     cash: function (a, b) {
-      var ra = unitReward(a, "원"), rb = unitReward(b, "원");
+      var ra = moneyReward(a), rb = moneyReward(b);
       if (ra !== rb) return rb - ra;
       return (popularity(b) - popularity(a)) || cmpDeadline(a, b);
     },
-    // 포인트 높은순 — 포인트 리워드가 아닌 건은 맨 뒤로
-    reward: function (a, b) {
-      var ra = unitReward(a, "P"), rb = unitReward(b, "P");
-      if (ra !== rb) return rb - ra;
-      return (popularity(b) - popularity(a)) || cmpDeadline(a, b);
-    }
+    // 예전 '포인트 높은순'(sort=reward) 링크 호환 — 통합 정렬과 같은 기준
+    reward: function (a, b) { return SORTERS.cash(a, b); }
   };
 
   /* ---------------------------------------------------------- render */
@@ -1017,7 +1020,7 @@
     });
 
     $("#sortSelect").addEventListener("change", function (e) {
-      state.sort = e.target.value;
+      state.sort = e.target.value === "reward" ? "cash" : e.target.value;
       apply();
     });
 
