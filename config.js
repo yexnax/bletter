@@ -7,7 +7,15 @@ window.SITE_CONFIG = {
   tagline: "크리에이터를 위한 협업·콜라보 레터",
   headerTagline: "크리에이터 협업·콜라보 레터",
   description: "리뷰노트·링블·디너의여왕·아싸뷰·브랜더진·인포크딜 등 국내 크리에이터·인플루언서 협업·협찬 캠페인과 샤오홍슈·글로벌 협업 캠페인을 한 번에 검색하는 무료 레터",
-  contactEmail: "ye@yexna.kr",              // 문의·광고 제휴 이메일 (비워 두면 문의 문구 숨김)
+  // ── 문의·광고 제휴 이메일 (단일 설정) ────────────────────────────
+  //   이 값 1곳만 바꾸면 `소개·안내` 모달(index.html) · 브레터 소개서(about.html) ·
+  //   개인정보처리방침(privacy.html) · 이용약관(terms.html) 의 모든 문의 주소가
+  //   한 번에 교체됩니다. (app.js의 applyConfig와 아래 BletterContact.apply가 반영)
+  //   ※ 도메인 메일(예: ad@bletter.kr)은 MX 레코드와 수신함을 먼저 만든 뒤에
+  //     바꿔 주세요. 받을 수 없는 주소를 라이브에 걸면 메일이 반송됩니다.
+  //   ※ 지금은 실제로 작동 중인 ye@yexna.kr 유지 (bletter.kr MX 미설정).
+  contactEmail: "ye@yexna.kr",
+  contactSubject: "[브레터] 협업·제휴 문의",   // mailto 제목 (모달·소개서·법적 페이지 공통)
   dataUrl: "./data/campaigns.json",
 
   // 검색창 아래 추천 키워드 — 비워 두면 .quick-row 영역 자체가 숨겨진다.
@@ -91,3 +99,34 @@ window.SITE_CONFIG = {
     image: ""
   }
 };
+
+/* 문의 이메일 일괄 반영 헬퍼
+ * - `[data-contact-email]` : 표시 텍스트를 contactEmail로 바꾸고, <a>면 mailto 링크도 건다
+ * - `[data-contact-link]`  : mailto 링크(href)만 건다 (버튼 등)
+ * - `[data-copy-email]`    : 복사 버튼의 data 값
+ * 정적 페이지(about·privacy·terms)는 이 파일 뒤에 BletterContact.apply() 한 줄만 실행하면 된다. */
+window.BletterContact = (function () {
+  function mailto(subject) {
+    var cfg = window.SITE_CONFIG || {};
+    var email = cfg.contactEmail || "";
+    var s = subject || cfg.contactSubject || "[브레터] 협업·제휴 문의";
+    return "mailto:" + email + (s ? "?subject=" + encodeURIComponent(s) : "");
+  }
+  function apply() {
+    var cfg = window.SITE_CONFIG || {};
+    var email = cfg.contactEmail || "";
+    if (!email) return;
+    var href = mailto();
+    document.querySelectorAll("[data-contact-email]").forEach(function (el) {
+      el.textContent = email;
+      if (el.tagName === "A") el.setAttribute("href", href);
+    });
+    document.querySelectorAll("[data-contact-link]").forEach(function (el) {
+      el.setAttribute("href", href);
+    });
+    document.querySelectorAll("[data-copy-email]").forEach(function (el) {
+      el.setAttribute("data-copy-email", email);
+    });
+  }
+  return { mailto: mailto, apply: apply };
+})();

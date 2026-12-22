@@ -77,6 +77,8 @@ python3 -m http.server 8765
 ```
 review-aggregator/
 ├── index.html                 # 메인 페이지 (검색·필터·카드, PWA 메타·파비콘)
+├── about.html                 # 브레터 소개서(미디어킷) — 실시간 현황·왜 브레터인가·협업/제휴 안내·이메일 문의
+├── privacy.html · terms.html  # 개인정보처리방침 · 이용약관 (문의 이메일은 config.js contactEmail)
 ├── manifest.json              # PWA 매니페스트 (홈 화면 추가용)
 ├── icons/                     # 브레터 v4 로고(마크 PNG·SVG 래퍼) + 파비콘(16/32/48/64) + PWA PNG 아이콘(192·512·maskable·apple-touch 180) + OG 1200×630
 ├── style.css                  # 반응형 스타일 (PC·태블릿 4열 / 모바일 3열)
@@ -363,6 +365,17 @@ python3 scripts/validate_data.py data/campaigns.json
 | PWA 아이콘 | `icon-192.png`·`icon-512.png`(봉투 80%)·`icon-maskable-512.png`(안전영역 80% 원 안에 들어오도록 62%)·`apple-touch-icon.png`(180) 모두 새 로고로 재생성 |
 | 공유 이미지 | `icons/og-bletter.png` 1200×630 신규(크림·버터 라디얼 배경, 왼쪽 로고 타일 + `Bletter`·`브레터`·태그라인·`bletter.kr` pill) → `og:image`·`og:image:width/height/alt`·`twitter:card` 연결 |
 | 유지 | `CNAME`, `canonical`/`og:url`, `crawl.yml`, `contactEmail`, `rewardUnit`·경쟁률·필터 재계산·모바일 2열 변경 없음 |
+
+### 2026-12-23 (9) 소개·안내 모달 초심플 리디자인 · 브레터 소개서(about.html) · contactEmail 단일 설정
+
+| 항목 | 결과 |
+| --- | --- |
+| 설정 단일화 | `config.js`의 `contactEmail` 1곳만 바꾸면 모달·소개서·개인정보처리방침·이용약관의 문의 주소가 전부 교체(`contactSubject` + `window.BletterContact.apply()`). 현재 값은 실제 수신 중인 `ye@yexna.kr` 유지 — 추후 `ad@bletter.kr` 생성 후 1줄만 교체(bletter.kr MX 미설정) |
+| 소개·안내 모달 | 긴 설명 제거 → 화이트 카드(`440px`): `BLETTER` 워드마크 + 1줄 소개 + 검정 `이메일로 문의하기` + 아웃라인 `브레터 소개서 보기 →`(about.html) + 이메일 주소·복사 버튼 + 얇은 푸터(`개인정보처리방침 · 이용약관`) |
+| 브레터 소개서 (`about.html`) | 브랜더진 구조·연출만 차용(문구·이미지 복제 없음) → ① 굵은 Hero+검정 이메일 버튼 ② 넘버링 3단 메뉴 `01 캠페인 모아보기(Archive)`·`02 스폰서·상단 노출(Sponsor)`·`03 제휴·직접 협업(Direct)` ③ 실제 데이터 핵심 숫자 4칸(`8,429` 수집 캠페인 · `2,027` 원고료 확정 · `포포몬 4,406` · `스타일씨 1,199`, `campaigns.json` 실시간 집계, 실패 시 안전 기본값) + `23개 소스 자동 수집 · 하루 4회 자동 갱신` ④ FAQ 아코디언 4문항 ⑤ 차콜 Closing CTA(이메일 문의·복사) |
+| 정직성 | 가짜 제휴·고객사·단가 없음 — 모든 금액은 `문의 후 맞춤 제안`, 수치는 `campaigns.json` 실제 집계만 사용 |
+| 검증 | 로컬 1280·390px 가로 오버플로 0, 콘솔 오류 0, `contactEmail` 교체 테스트로 4개 페이지 일괄 반영 확인, `sitemap.xml`에 `about.html` 추가, `style.css`·`app.js`·`config.js` 캐시 쿼리 `v=20261223-mono4` |
+| 유지 | 시안 2번 레이아웃(슬림 헤더·즉시 그리드·₩ 금액·배지)은 그대로 |
 
 ---
 

@@ -39,9 +39,9 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="./style.css?v=20261223-mono2">
-  <script src="./config.js" defer></script>
-  <script src="./app.js?v=20261223-mono2" defer></script>
+  <link rel="stylesheet" href="./style.css?v=20261223-mono4">
+  <script src="./config.js?v=20261223-mono4" defer></script>
+  <script src="./app.js?v=20261223-mono4" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#results">본문 바로가기</a>
@@ -198,37 +198,33 @@
     </div>
   </footer>
 
-  <!-- 소개·협업 문의 모달 -->
+  <!-- 소개·안내 모달 (초심플: 워드마크 + 1줄 소개 + 문의/소개서 2버튼) -->
   <div class="modal-backdrop" id="aboutModal" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="aboutModalTitle" aria-describedby="aboutModalDesc" tabindex="-1">
-      <button type="button" class="modal-close" id="aboutModalClose" aria-label="소개·협업 문의 창 닫기">×</button>
-      <div class="modal-body">
-        <p class="modal-eyebrow">ABOUT · CONTACT</p>
-        <h2 class="modal-title" id="aboutModalTitle">브레터 (Bletter) 소개</h2>
-        <p class="modal-desc" id="aboutModalDesc">국내 크리에이터·인플루언서 협업·협찬 캠페인과 샤오홍슈·글로벌 협업 캠페인을 한곳에 모아 검색할 수 있는 무료 레터입니다. <strong class="modal-operator">운영: 아르스 · 예나</strong></p>
-        <p class="modal-note">공개된 캠페인 제목·요약·원본 링크만 제공하며, 신청·선정·진행은 각 원본 사이트에서 이루어집니다.</p>
+    <div class="modal about-modal" role="dialog" aria-modal="true" aria-labelledby="aboutModalTitle" aria-describedby="aboutModalDesc" tabindex="-1">
+      <button type="button" class="modal-close" id="aboutModalClose" aria-label="소개·안내 창 닫기">×</button>
+      <div class="modal-body about-modal-body">
+        <h2 class="about-modal-word" id="aboutModalTitle">BLETTER</h2>
+        <p class="about-modal-desc" id="aboutModalDesc">국내·글로벌 크리에이터 협업 캠페인을 한곳에 모으는 큐레이션 플랫폼</p>
 
-        <section class="modal-contact" aria-labelledby="aboutContactTitle">
-          <h3 id="aboutContactTitle">협업·광고·제휴 문의</h3>
-          <p class="contact-email-row">
-            <a class="contact-email" href="mailto:ye@yexna.kr?subject=%5B%EB%B8%8C%EB%A0%88%ED%84%B0%5D%20%ED%98%91%EC%97%85%C2%B7%EC%A0%9C%ED%9C%B4%20%EB%AC%B8%EC%9D%98">ye@yexna.kr</a>
-          </p>
-          <div class="contact-actions">
-            <a class="btn-primary contact-btn" href="mailto:ye@yexna.kr?subject=%5B%EB%B8%8C%EB%A0%88%ED%84%B0%5D%20%ED%98%91%EC%97%85%C2%B7%EC%A0%9C%ED%9C%B4%20%EB%AC%B8%EC%9D%98">메일 보내기</a>
-            <button type="button" class="btn-ghost contact-btn" id="copyEmailBtn" data-copy-email="ye@yexna.kr">주소 복사</button>
-          </div>
-          <p class="contact-copy-status" id="copyEmailStatus" role="status" aria-live="polite"></p>
-          <div class="contact-topics-wrap">
-            <p class="contact-topics-label">추천 문의 항목</p>
-            <ul class="contact-topics">
-              <li><strong>브랜드 직접 협업</strong> — 브랜드·제품 소개와 캠페인 제안</li>
-              <li><strong>상단 스폰서 배너</strong> — 브레터 상단 노출 및 제휴</li>
-              <li><strong>캠페인 제보·수정 요청</strong> — 새 캠페인 제보, 잘못된 정보 수정</li>
-            </ul>
-          </div>
-        </section>
+        <div class="about-modal-actions">
+          <a class="btn-primary about-modal-btn" id="modalContactBtn" href="mailto:ye@yexna.kr?subject=%5B%EB%B8%8C%EB%A0%88%ED%84%B0%5D%20%ED%98%91%EC%97%85%C2%B7%EC%A0%9C%ED%9C%B4%20%EB%AC%B8%EC%9D%98" data-contact-link>이메일로 문의하기</a>
+          <a class="btn-ghost about-modal-btn about-modal-kit" href="./about.html">
+            <svg class="about-modal-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>
+            <span>브레터 소개서 보기</span>
+            <span class="about-modal-arrow" aria-hidden="true">→</span>
+          </a>
+        </div>
+
+        <p class="about-modal-mailrow">
+          <a class="about-modal-email" href="mailto:ye@yexna.kr" data-contact-email>ye@yexna.kr</a>
+          <button type="button" class="about-modal-copy" id="copyEmailBtn" data-copy-email="ye@yexna.kr" aria-label="이메일 주소 복사">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span class="js-copy-label">복사</span>
+          </button>
+        </p>
+        <p class="contact-copy-status" id="copyEmailStatus" role="status" aria-live="polite"></p>
       </div>
-      <div class="modal-foot">
+      <div class="modal-foot about-modal-foot">
         <a href="./privacy.html">개인정보처리방침</a>
         <span aria-hidden="true">·</span>
         <a href="./terms.html">이용약관</a>

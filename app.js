@@ -210,6 +210,8 @@
       var el = $("#footerContact");
       if (el) el.innerHTML = '광고·제휴·문의: <a href="mailto:' + escapeAttr(CFG.contactEmail) + '" style="color:#FFE875;font-weight:700;text-decoration:underline">' + escapeHtml(CFG.contactEmail) + "</a>";
     }
+    // config.js contactEmail 한 곳만 바꾸면 모달의 문의 버튼·이메일 주소·복사 버튼도 함께 교체된다.
+    if (window.BletterContact && window.BletterContact.apply) window.BletterContact.apply();
     // 인기 키워드: popularKeywords가 비어 있으면 .quick-row 자체를 숨기고, 값이 있으면 바로 보여 준다.
     var kw = $("#quickKeywords");
     if (kw) {
@@ -1176,24 +1178,26 @@
     var copyBtn = $("#copyEmailBtn");
     var copyStatus = $("#copyEmailStatus");
     if (copyBtn) {
-      var originalLabel = copyBtn.textContent;
+      var copyLabelEl = copyBtn.querySelector(".js-copy-label");
+      var copyLabel = copyLabelEl || copyBtn;
+      var originalLabel = copyLabel.textContent;
       var resetTimer = null;
       copyBtn.addEventListener("click", function () {
-        var email = copyBtn.dataset.copyEmail || "";
+        var email = CFG.contactEmail || copyBtn.dataset.copyEmail || "";
         if (!email) return;
         copyTextToClipboard(email).then(function (ok) {
           if (resetTimer) clearTimeout(resetTimer);
           if (ok) {
-            copyBtn.textContent = "복사됨!";
+            copyLabel.textContent = "복사됨!";
             copyBtn.classList.add("is-copied");
             if (copyStatus) copyStatus.textContent = email + " 주소가 클립보드에 복사되었습니다.";
           } else {
-            copyBtn.textContent = originalLabel;
+            copyLabel.textContent = originalLabel;
             copyBtn.classList.remove("is-copied");
             if (copyStatus) copyStatus.textContent = "자동 복사가 되지 않았어요. " + email + " 를 직접 선택해 복사해 주세요.";
           }
           resetTimer = setTimeout(function () {
-            copyBtn.textContent = originalLabel;
+            copyLabel.textContent = originalLabel;
             copyBtn.classList.remove("is-copied");
             if (copyStatus) copyStatus.textContent = "";
           }, 2200);
