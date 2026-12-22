@@ -354,7 +354,7 @@ python3 scripts/validate_data.py data/campaigns.json
 | --- | --- |
 | 로고 원본 | `downloads/bletter-v4-espresso.png` — 버터 옐로 투톤 봉투(`#FFE575`/`#FBF0D0`) + 딥 에스프레소 브라운(`#3B2417`) 아웃라인·`B` |
 | 헤더 | `.brand-mark` 인라인 SVG → `icons/bletter-mark.png`(바깥 크림 배경 투명 제거·정사각 크롭, 360×249)로 교체. 데스크톱 46×32px·모바일 40×28px, `object-fit: contain` + 은은한 drop-shadow |
-| 파비콘 | `icons/favicon-16.png`·`favicon-32.png`·`favicon-48.png`·`favicon.png`(64) 신규 — 배경 `#FFF8E1` 정사각, 봉투 86% 크기. `bletter-icon.svg`·`bletter-mark.svg`·`icon-maskable.svg`는 새 로고 PNG를 감싼 SVG 래퍼로 교체 |
+| 파비콘 | `icons/favicon-16.png`·`favicon-32.png`·`favicon-48.png`·`favicon.png`(64) 신규 + 루트 `favicon.ico`(16·32·48 멀티) — 배경 `#FFF8E1` 정사각, 봉투 86% 크기. `bletter-icon.svg`·`bletter-mark.svg`·`icon-maskable.svg`는 새 로고 PNG를 감싼 SVG 래퍼로 교체 |
 | PWA 아이콘 | `icon-192.png`·`icon-512.png`(봉투 80%)·`icon-maskable-512.png`(안전영역 80% 원 안에 들어오도록 62%)·`apple-touch-icon.png`(180) 모두 새 로고로 재생성 |
 | 공유 이미지 | `icons/og-bletter.png` 1200×630 신규(크림·버터 라디얼 배경, 왼쪽 로고 타일 + `Bletter`·`브레터`·태그라인·`bletter.kr` pill) → `og:image`·`og:image:width/height/alt`·`twitter:card` 연결 |
 | 유지 | `CNAME`, `canonical`/`og:url`, `crawl.yml`, `contactEmail`, `rewardUnit`·경쟁률·필터 재계산·모바일 2열 변경 없음 |
