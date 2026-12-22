@@ -317,6 +317,7 @@ python3 scripts/validate_data.py data/campaigns.json
 | 추가 점검 | 스타일씨 — 공개 API(`api2.stylec.co.kr:6439/v1/trial`)가 비표준 포트(6439)라 환경에서 연결 거부 · 인품사 — 공개 JSON 663건 조회되나 모집 중 0건 |
 | 지역 추출 | `extract_regions()` — 괄호 안 시·도/시·군 표기 + 문장 전체에서 시·도·시군구·권역(강남·홍대·성수·해운대·송도 등) 추출. 단어 경계·오탐 가드 적용, 배송형은 제목 위주·없으면 `재택`. 방문형+인스타/릴스 캠페인 지역 보유율 **1,047/1,060건** |
 | 지역 표시 | `지역▾` 필터(서울 623·경기 399·부산 121·인천 95…)와 카드 하단 지역 태그(`서울 · 강남` 등 `district` 포함)에 반영 |
+| 스크린샷·검증 | 라이브(`han.yexna.kr/bletter`) 실측 — PC 1920px 4열 · 모바일 392px 3열(360·375·390·412·430·720px 모두 3열, 721px부터 4열), 카드 내부 넘침 0·가로 스크롤 0·JS 오류 0 → `screenshots/bletter-desktop.png`(1920×945), `bletter-mobile-top.png`·`bletter-mobile-cards.png`(392×945) |
 
 ---
 
