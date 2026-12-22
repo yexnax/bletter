@@ -45,26 +45,29 @@ python3 -m http.server 8765
    - `netlify.toml`이 이미 있으므로 그대로 배포됩니다.
 3. 무료 주소 `https://<name>.netlify.app` 발급. 원하면 도메인(`yexna.kr` 서브도메인 등) 연결.
 
-### B. GitHub Pages (저장소 하나로 끝)
+### B. GitHub Pages — **현재 배포 방식 (2026-12-22 오픈)**
 
-- 저장소 **Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)`** 저장
-- `https://<계정>.github.io/<저장소>/` 로 열립니다. `data/campaigns.json` 경로가 상대경로(`./data/...`)라 하위 경로에서도 동작합니다.
+- 저장소: **https://github.com/yexnax/bletter** (public, `main`)
+- 공개 주소: **https://han.yexna.kr/bletter/** — `yexnax.github.io` 저장소에 연결된 커스텀 도메인(`han.yexna.kr`)이 프로젝트 사이트에도 적용되어, `https://yexnax.github.io/bletter/` 는 `https://han.yexna.kr/bletter/` 로 301 이동합니다.
+- 설정: 저장소 **Settings → Pages → Source: `GitHub Actions`** (워크플로 `deploy-pages`로 배포). `data/campaigns.json` 등 모든 경로가 상대경로(`./...`)라 `/bletter/` 하위 경로에서도 동작합니다.
+- 워크플로 `.github/workflows/bletter.yml`: `crawl` job(하루 4회 크롤→검증→`data/campaigns.json` 커밋) 후 `deploy` job이 **`ref: main`으로 최신 커밋을 체크아웃**해 Pages에 배포합니다. (`deploy` job이 이벤트 SHA로 체크아웃하면 크롤이 방금 커밋한 데이터가 아닌 직전 데이터를 배포하게 되므로 반드시 `ref: main` 유지.)
 
-### C. GitHub Actions가 데이터를 커밋할 수 있게 설정 (필수)
+### C. GitHub Actions가 데이터를 커밋할 수 있게 설정
 
-- 저장소 **Settings → Actions → General → Workflow permissions → Read and write permissions → Save**
-- 워크플로: `.github/workflows/crawl.yml` — **하루 4회 · 6시간마다**(KST 00:30 / 06:30 / 12:30 / 18:30 = UTC `30 15,21,3,9 * * *`, `cron: "30 15,21,3,9 * * *"`) + 수동 실행(`workflow_dispatch`)
+- 워크플로 파일에 `permissions: contents: write`가 선언되어 있어 `github-actions[bot]`이 `data/campaigns.json`을 커밋·push합니다(기본 워크플로 권한이 read여도 YAML 권한으로 요청됨).
+- 워크플로: `.github/workflows/bletter.yml` — **하루 4회 · 6시간마다**(KST 00:30 / 06:30 / 12:30 / 18:30 = UTC `30 15,21,3,9 * * *`) + 수동 실행(`workflow_dispatch`) + `main` push 시 배포
   1. `pip install -r requirements.txt`
   2. `python scripts/crawl.py --out data/campaigns.json --workers 5`
   3. `python scripts/validate_data.py data/campaigns.json` (실패 시 커밋 안 함)
-  4. `data/campaigns.json` 변경 시 `chore: update campaigns YYYY-MM-DD`로 커밋·push → Netlify/Pages 자동 반영
+  4. `data/campaigns.json` 변경 시 `chore: update campaigns YYYY-MM-DD HH:MM KST`로 커밋·push → 이어서 `deploy` job이 최신 `main`을 Pages에 배포
+- 참고: 초기에 만든 `.github/workflows/crawl.yml`은 `deploy` job 체크아웃 버그(직전 데이터 배포)가 있어 비활성화(disabled)했고 `bletter.yml`이 이를 대체합니다.
 
-### D. 계정 연결 상태 (2026-12-21 기준)
+### D. 계정 연결 상태 (2026-12-22 기준)
 
-| 서비스 | 현재 상태 | 다음에 필요한 것 |
+| 서비스 | 현재 상태 | 비고 |
 | --- | --- | --- |
-| GitHub | **현재 미연결** (2026-12-22 확인: `gh auth status` → `GH_TOKEN` invalid, `gh api user` → *GitHub is not connected.* 앱 외부 연결 목록에도 없음, `vault`에 `github.com` 로그인 없음) | 앱에서 GitHub 연결(저장소 읽기/쓰기) 후 위 A/B 순서대로 push |
-| Netlify | 연결 정보 없음 (`netlify` CLI·`node` 미설치, `NETLIFY_AUTH_TOKEN` 없음, `vault`에 `netlify.com` 로그인 없음) | 사용자가 Netlify 로그인 후 GitHub 저장소 Import(또는 `NETLIFY_AUTH_TOKEN` 제공 시 CLI 배포 가능) |
+| GitHub | **연결됨 (@yexnax)** · 저장소 `yexnax/bletter` public · Pages 배포 완료 | Pickle GitHub 앱 권한은 `contents/actions/issues/pull_requests: write` — 저장소 생성·Pages 설정·`.github/workflows` 파일 쓰기는 앱 토큰으로 불가해 🐻님이 웹에서 1회씩 처리 |
+| Netlify | 미연결 (선택 사항 — GitHub Pages로 이미 무료 배포 중) | 나중에 `bletter.yexna.kr` 등 별도 도메인을 쓰려면 Netlify Import 또는 Pages 커스텀 도메인 사용 |
 | Google AdSense | 미신청 | 도메인·방문자 확보 후 신청 → 승인되면 `config.js`에 `client`/`slots` 입력하고 `enabled: true` |
 
 ---
@@ -282,12 +285,22 @@ python3 scripts/validate_data.py data/campaigns.json
 | 검증 | `validate_data.py` **VALID** · 미리보기 페이로드(36건 표본, 채널별 3건 이상 보장) 원격 브라우저에서 실제 클릭 검증: 인스타 피드 5 · 인스타 릴스 8 · 인스타 피드+릴스 13 · 네이버 클립 4 · 틱톡 3 · 블로그 11 · 유튜브 4 · 전체 36, 검색 `인스타 릴스` 8건, URL 별칭(`?ch=인스타 릴스`) 정규화 확인, JS 오류 0 |
 | 스크린샷 | `screenshots/bletter-desktop.png` 최신화(1920×945) |
 
+### 2026-12-22 (4) GitHub Pages 공개 배포(오픈)
+
+| 항목 | 결과 |
+| --- | --- |
+| 저장소 | **https://github.com/yexnax/bletter** (public, `main`) — 🐻님이 GitHub 연결 후 저장소 생성 |
+| 공개 URL | **https://han.yexna.kr/bletter/** (실접속 200) · `https://yexnax.github.io/bletter/` → 301 리다이렉트(`yexnax.github.io`의 커스텀 도메인 `han.yexna.kr` 적용) |
+| 배포 방식 | Settings → Pages → Source `GitHub Actions` · `.github/workflows/bletter.yml` (crawl → commit → deploy, `deploy`는 `ref: main` 체크아웃) |
+| 라이브 검증 | 브레터 화면·**2,032건**(16:29 데이터) 로드 · JS 오류 0건 · `인스타 릴스` 910 / `+틱톡` 914 / `전체` 2,032 / 검색 `파우치` 4건 · 스크린샷 `screenshots/live-desktop-2026-12-22.png` |
+| 자동 크롤 1회 검증 | `workflow_dispatch` 실행 성공: 크롤→검증→`github-actions[bot]` 커밋 `chore: update campaigns 2026-12-22 17:23 KST` → **2,103건**(리뷰웨이브 63 복구·브랜더진 99·아싸뷰 447) |
+| 참고 | Pickle GitHub 앱 토큰엔 `workflows`·`pages`·관리 권한이 없어 저장소 생성·Pages 설정·워크플로 파일 작성은 🐻님이 웹에서 1회씩 수행 |
+
 ---
 
 ## 10. 남은 일 / 다음 단계
 
-1. **GitHub 연결·저장소 생성·push → Netlify 연결** (또는 GitHub Pages) — 2026-12-22 기준 GitHub 연결·Netlify 자격 증명 모두 없어 배포 보류. 연결만 되면 바로 공개 URL 확보
-2. Netlify에 GitHub 저장소 연결 시 하루 4회(00:30/06:30/12:30/18:30 KST) 갱신 자동 반영
-3. (선택) 도메인 연결(예: `bletter.yexna.kr` 등) → AdSense 신청 · 상표는 반응 보고 제35류 셀프 출원 검토
-4. v2 크롤러 확장 우선순위: **레뷰 → 스타일씨 → 태그바이 → 오늘룩 → 티블 → 인품사 → 캐스틱** (모두 유료·인스타/릴스 캠페인 비중이 큼)
-5. 인기 검색어(실제 검색 로그 집계), NEW 배지(첫 수집 24시간), 관심 캠페인 찜(로컬스토리지) 등 UX 고도화
+1. ~~GitHub 연결·저장소 생성·push → 공개 배포~~ — **완료 (2026-12-22)**: https://han.yexna.kr/bletter/ (repo `yexnax/bletter`, GitHub Pages · Actions)
+2. (선택) 별도 도메인(예: `bletter.yexna.kr`)을 쓰려면 Pages 커스텀 도메인 또는 Netlify 연결 → AdSense 신청 · 상표는 반응 보고 제35류 셀프 출원 검토
+3. v2 크롤러 확장 우선순위: **레뷰 → 스타일씨 → 태그바이 → 오늘룩 → 티블 → 인품사 → 캐스틱** (모두 유료·인스타/릴스 캠페인 비중이 큼)
+4. 인기 검색어(실제 검색 로그 집계), NEW 배지(첫 수집 24시간), 관심 캠페인 찜(로컬스토리지) 등 UX 고도화

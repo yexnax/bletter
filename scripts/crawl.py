@@ -116,6 +116,41 @@ def http_json(url, params=None, referer=None, **kw):
         return None
 
 
+def http_post_json(url, json_body=None, data=None, referer=None, timeout=20, retries=3, sleep=0.15, headers=None):
+    """Polite POST returning parsed JSON (or None) with retry/backoff."""
+    h = dict(HEADERS)
+    if referer:
+        h["Referer"] = referer
+    if headers:
+        h.update(headers)
+    last_err = None
+    for attempt in range(retries):
+        try:
+            r = SESSION.post(url, json=json_body, data=data, headers=h, timeout=timeout)
+            if r.status_code == 429:
+                time.sleep(min(60, 3 + attempt * 4))
+                last_err = "HTTP 429"
+                continue
+            if r.status_code >= 500:
+                last_err = f"HTTP {r.status_code}"
+                time.sleep(1.5 + attempt * 1.5)
+                continue
+            if r.status_code != 200:
+                last_err = f"HTTP {r.status_code}"
+                return None
+            if sleep:
+                time.sleep(sleep)
+            try:
+                return r.json()
+            except Exception:
+                return None
+        except Exception as e:
+            last_err = f"{type(e).__name__}: {e}"
+            time.sleep(1.2 + attempt * 1.2)
+    log(f"  [fail-post] {url} -> {last_err}")
+    return None
+
+
 # ------------------------------------------------------------ normalize ----
 def to_int(text):
     if text is None:
@@ -151,6 +186,9 @@ def parse_deadline_text(text):
     m = re.search(r"D[- ]?Day\s*(\d+)", t, re.I)
     if m:
         return (TODAY + timedelta(days=int(m.group(1)))).isoformat(), False
+    m = re.fullmatch(r"D\s*[-–—]\s*(\d+)", t)
+    if m:
+        return (TODAY + timedelta(days=int(m.group(1)))).isoformat(), False
     m = re.search(r"(\d+)\s*일\s*(?:남음|후)", t)
     if m:
         return (TODAY + timedelta(days=int(m.group(1)))).isoformat(), False
@@ -177,55 +215,206 @@ def iso_to_kst_date(s):
         return m.group(1) if m else None
 
 
-# 시·군 이름 → 시·도 매핑(제목 대괄호에 시·도 없이 시·군만 있는 경우: '[용인시/동백동]')
+# 시·군·구·권역 → 시·도 매핑
+#  - [대괄호]·괄호 안: 시·도 없이 시·군·권역만 있어도 인정 ('[용인시/동백동]', '[강남]')
+#  - 문장 전체: 경계(공백·구두점)나 행정 접미사(시/군/구/동/역/점…)가 붙은 경우만 인정
 CITY_TO_SIDO = {
+    # 서울 권역·구
+    "강남": "서울", "서초": "서울", "송파": "서울", "잠실": "서울", "마포": "서울", "홍대": "서울",
+    "합정": "서울", "연남": "서울", "성수": "서울", "건대": "서울", "종로": "서울", "명동": "서울",
+    "여의도": "서울", "영등포": "서울", "신촌": "서울", "이태원": "서울", "압구정": "서울", "청담": "서울",
+    "논현": "서울", "삼성": "서울", "선릉": "서울", "역삼": "서울", "을지로": "서울", "광화문": "서울",
+    "구로": "서울", "강서": "서울", "노원": "서울", "왕십리": "서울", "잠원": "서울", "가로수길": "서울",
+    "신사": "서울", "한남": "서울", "용산": "서울", "혜화": "서울", "대학로": "서울", "공덕": "서울",
+    "상암": "서울", "목동": "서울", "천호": "서울", "노량진": "서울", "신림": "서울", "사당": "서울",
+    "방배": "서울", "교대": "서울", "양재": "서울", "도곡": "서울", "대치": "서울", "개포": "서울",
+    "문정": "서울", "반포": "서울", "동대문": "서울", "성신여대": "서울", "숙대": "서울", "충무로": "서울",
+    "약수": "서울", "옥수": "서울", "금호": "서울", "홍제": "서울", "북촌": "서울", "서촌": "서울",
+    "연희": "서울", "망원": "서울", "상수": "서울", "이대": "서울", "뚝섬": "서울", "서울숲": "서울",
+    "신당": "서울", "회기": "서울", "청량리": "서울", "중랑": "서울", "송리단길": "서울", "서울대입구": "서울",
+    # 경기
     "수원": "경기", "성남": "경기", "용인": "경기", "고양": "경기", "부천": "경기", "안산": "경기",
     "안양": "경기", "화성": "경기", "평택": "경기", "남양주": "경기", "시흥": "경기", "파주": "경기",
     "김포": "경기", "의정부": "경기", "하남": "경기", "오산": "경기", "이천": "경기", "안성": "경기",
     "포천": "경기", "양주": "경기", "구리": "경기", "여주": "경기", "과천": "경기", "군포": "경기",
     "의왕": "경기", "동두천": "경기", "양평": "경기", "가평": "경기", "연천": "경기", "분당": "경기",
-    "판교": "경기", "광교": "경기", "송도": "인천", "청라": "인천", "검단": "인천", "영종": "인천",
-    "해운대": "부산", "서면": "부산", "광안리": "부산", "수영": "부산", "사상": "부산", "기장": "부산",
-    "동래": "부산", "연제": "부산", "부산진": "부산", "금정": "부산", "북구": "부산",
-    "달서": "대구", "수성": "대구", "동성로": "대구", "유성": "대전", "세종시": "세종",
-    "춘천": "강원", "원주": "강원", "강릉": "강원", "속초": "강원", "청주": "충북", "충주": "충북",
-    "천안": "충남", "아산": "충남", "전주": "전북", "여수": "전남", "순천": "전남", "목포": "전남",
+    "판교": "경기", "광교": "경기", "일산": "경기", "동탄": "경기", "수지": "경기", "죽전": "경기",
+    "기흥": "경기", "운정": "경기", "탄현": "경기", "별내": "경기", "다산": "경기",
+    # 인천
+    "송도": "인천", "청라": "인천", "검단": "인천", "부평": "인천", "계양": "인천", "구월": "인천",
+    "주안": "인천", "연수": "인천", "영종": "인천", "강화": "인천",
+    # 부산
+    "해운대": "부산", "서면": "부산", "광안리": "부산", "광안": "부산", "수영": "부산", "사상": "부산",
+    "기장": "부산", "동래": "부산", "연제": "부산", "부산진": "부산", "금정": "부산", "북구": "부산",
+    "남포": "부산", "전포": "부산", "영도": "부산", "센텀": "부산",
+    # 대구·대전·광주·울산·세종
+    "달서": "대구", "수성": "대구", "동성로": "대구", "반월당": "대구", "동대구": "대구",
+    "유성": "대전", "봉명동": "대전", "은행동": "대전", "세종시": "세종",
+    "상무지구": "광주",
+    # 강원
+    "춘천": "강원", "원주": "강원", "강릉": "강원", "속초": "강원", "양양": "강원", "평창": "강원",
+    "홍천": "강원", "정선": "강원", "동해": "강원", "삼척": "강원",
+    # 충북·충남
+    "청주": "충북", "충주": "충북", "제천": "충북",
+    "천안": "충남", "아산": "충남", "서산": "충남", "태안": "충남", "당진": "충남", "논산": "충남",
+    "공주": "충남", "보령": "충남",
+    # 전북·전남
+    "전주": "전북", "익산": "전북", "군산": "전북", "남원": "전북",
+    "여수": "전남", "순천": "전남", "목포": "전남", "광양": "전남", "나주": "전남",
+    # 경북·경남
     "포항": "경북", "경주": "경북", "김천": "경북", "구미": "경북", "안동": "경북",
     "창원": "경남", "김해": "경남", "양산": "경남", "진주": "경남", "거제": "경남", "통영": "경남",
-    "서귀포": "제주",
+    # 제주
+    "서귀포": "제주", "제주시": "제주", "애월": "제주", "성산": "제주", "중문": "제주", "함덕": "제주",
+    "노형": "제주", "월정리": "제주",
+}
+
+# 문장 전체 스캔에서 오탐이 나기 쉬운 단어 — 행정 접미사가 붙거나 대괄호 안일 때만 인정
+RISKY_AREA_WORDS = {"이천", "양산", "안성", "여주", "구리", "사상", "동해", "공주", "부산", "대구",
+                    "광주", "세종", "대전", "경기", "울산", "수영", "삼성", "교대", "신당", "상수",
+                    "회기", "다산", "수지", "강화", "연수", "구월", "정선", "구미", "분당", "중문",
+                    "양주", "오산", "약수", "옥수", "금호"}
+AREA_SUFFIXES = ("특별시", "광역시", "특별자치시", "특별자치도", "시", "군", "구", "동", "읍", "면",
+                 "역", "점", "지점", "대로", "길", "입구")
+AREA_BRANCH_SUFFIXES = ("본점", "지점", "점", "역", "동", "구", "시", "읍", "면")
+AREA_BOUNDARY = set(" \t\n\r·/,.;:|])}~-+('\"")
+
+
+def _area_match_ok(city, after, bracket=False):
+    """지역명 뒤 문맥이 대략 장소 표기인지 판별.
+    - 공백·구두점·끝: 안전한 단어는 인정, 위험 단어(RISKY)는 불인정
+    - 행정 접미사(시/군/구/동/역/점…): 인정 (예: '양산시', '성수동')
+    - 같은 토큰이 지점·역으로 끝나는 경우: 인정 (예: '안성공도점', '안양비산점')
+    - 대괄호 안: 위 규칙을 좀 더 너그럽게 인정"""
+    if after == "" or after[:1] in AREA_BOUNDARY:
+        return bracket or city not in RISKY_AREA_WORDS
+    if after.startswith(AREA_SUFFIXES):
+        return True
+    tok = re.split(r"[\s·/,.;:|()\[\]{}~+\-]", after, 1)[0]
+    if len(tok) <= 6 and tok.endswith(AREA_BRANCH_SUFFIXES):
+        return True
+    return False
+
+SIDO_BAD_NEXT = {
+    "부산": ("물",), "대구": ("경", "보", "간", "장", "치", "매", "도", "모", "분"),
+    "광주": ("리",), "세종": ("대", "왕", "학"), "대전": ("환", "쟁", "제"),
+    "경기": ("장", "력", "감", "일", "성", "기", "운", "수", "화", "분", "예", "치"),
 }
 
 
+def _sido_match_ok(text, m, name):
+    """시·도 이름 매치가 실제 지역명인지 검사 — 앞 글자가 한글이면 다른 단어의 일부로 본다('해운대구'의 '대구')."""
+    pre = text[max(0, m.start() - 1):m.start()]
+    if pre and "가" <= pre <= "힣":
+        return False
+    nxt = text[m.end():m.end() + 1]
+    if name in SIDO_BAD_NEXT and nxt in SIDO_BAD_NEXT[name]:
+        return False
+    if name == "광주" and text[max(0, m.start() - 4):m.start()].replace(" ", "").endswith("경기"):
+        return False  # '경기광주'는 경기도 광주시
+    return True
+
+
+def _regions_in_piece(b):
+    """한 조각([...] 안 또는 문장 전체)에서 시·도를 뽑는다."""
+    out = []
+    b = (b or "").strip()
+    if not b:
+        return out
+    if "전국" in b or "온라인" in b:
+        out.append("전국")
+    if "재택" in b or "비대면" in b or "택배" in b:
+        out.append("재택")
+    for name, pat in SIDO_PATTERNS:
+        if any(_sido_match_ok(b, m, name) for m in re.finditer(pat, b)):
+            if name not in out:
+                out.append(name)
+    for city, sido in CITY_TO_SIDO.items():
+        idx = b.find(city)
+        ok = False
+        while idx >= 0:
+            after = b[idx + len(city):]
+            if _area_match_ok(city, after, bracket=True):
+                ok = True
+            idx = b.find(city, idx + len(city))
+        if ok and sido not in out:
+            out.append(sido)
+    return out
+
+
 def regions_from_text(text):
-    """제목의 [대괄호] 안에서만 시·도를 찾는다(브랜드명 오탐 방지)."""
+    """제목의 [대괄호]·【】·(괄호) 안에서 시·도/권역을 찾는다(브랜드명 오탐 방지)."""
     if not text:
         return []
     out = []
-    for br in re.findall(r"\[([^\[\]]{1,30})\]", text):
-        b = br.strip()
-        if "전국" in b or "온라인" in b:
-            out.append("전국")
-        if "재택" in b or "비대면" in b or "택배" in b:
-            out.append("재택")
-        found = False
-        for name, pat in SIDO_PATTERNS:
-            if re.search(pat, b) and name not in out:
-                out.append(name); found = True
-        if not found:
-            for city, sido in CITY_TO_SIDO.items():
-                if city in b and sido not in out:
-                    out.append(sido); found = True
+    for groups in re.findall(r"\[([^\[\]]{1,40})\]|【([^【】]{1,40})】|\(([^()]{1,40})\)", str(text)):
+        b = next((g for g in groups if g), "").strip()
+        for r in _regions_in_piece(b):
+            if r not in out:
+                out.append(r)
+    return out
+
+
+def regions_from_loose_text(text):
+    """제목·제공내역·설명 문장 전체에서 시·도/권역명을 찾는다.
+    ('강남 의평식당', '부산 진구 피부과', '성수 팝업', '인천 부평' 같은 표기 대응)"""
+    if not text:
+        return []
+    text = str(text)
+    out = []
+    if "전국" in text:
+        out.append("전국")
+    for name, pat in SIDO_PATTERNS:
+        if any(_sido_match_ok(text, m, name) for m in re.finditer(pat, text)):
+            if name not in out:
+                out.append(name)
+    for city, sido in CITY_TO_SIDO.items():
+        idx = text.find(city)
+        ok = False
+        while idx >= 0:
+            after = text[idx + len(city):]
+            if _area_match_ok(city, after):
+                ok = True
+            idx = text.find(city, idx + len(city))
+        if ok and sido not in out:
+            out.append(sido)
+    return out
+
+
+def extract_regions(*texts):
+    """제목·제공내역·설명 등 여러 텍스트에서 시·도 목록을 뽑는다.
+    1) [대괄호]·괄호 안 표기 우선  2) 문장 전체에서 경계 있는 지역명 보완."""
+    pieces = [str(t) for t in texts if t]
+    out = []
+    for t in pieces:
+        for r in regions_from_text(t):
+            if r not in out:
+                out.append(r)
+    for t in pieces:
+        for r in regions_from_loose_text(t):
+            if r not in out:
+                out.append(r)
     return out
 
 
 def regions_from_free_text(text):
-    """지역명이 문장 안에 그대로 있는 경우(미블 '인천 가정역')."""
-    if not text:
-        return []
-    for name, pat in SIDO_PATTERNS:
-        if re.search(pat, text):
-            return [name]
-    return []
+    """(호환용) 문장 안 지역명 — extract_regions와 같은 규칙."""
+    return regions_from_loose_text(text)
+
+
+DELIVERY_TYPES = ("배송형", "구매평", "기자단")
+
+
+def regions_for_types(ctype, title, *texts):
+    """유형에 맞게 지역 추출 — 방문형은 제목+설명, 배송형·구매평·기자단은 제목 위주(없으면 재택).
+    (배송 상품 설명문에 적힌 공장·농장 소재지를 지역으로 오탐하지 않도록)"""
+    ctype = ctype or []
+    regs = extract_regions(title)
+    if not regs and not any(t in ctype for t in DELIVERY_TYPES):
+        regs = extract_regions(*texts)
+    if not regs and any(t in ctype for t in DELIVERY_TYPES):
+        regs = ["재택"]
+    return regs
 
 
 def channel_from_media_text(text):
@@ -362,14 +551,16 @@ def crawl_reviewnote(verbose=False):
                 pt = to_int(o.get("infPoint")) or 0
                 city = o.get("city") or ""
                 districts = (o.get("sido") or {}).get("name") or ""
+                rtypes = map_reviewnote_type(o.get("sort"))
+                rregs = [city] if city else regions_for_types(rtypes, o.get("title"), o.get("offer"))
                 out.append(mk(
                     src, site, o.get("id"),
                     title=o.get("title"),
                     url=f"https://www.reviewnote.co.kr/campaigns/{o.get('id')}",
                     image=img,
                     channels=map_reviewnote_channel(o.get("channel")),
-                    types=map_reviewnote_type(o.get("sort")),
-                    regions=[city] if city else [],
+                    types=rtypes,
+                    regions=rregs,
                     district="" if districts == city else districts,
                     reward=pt, rewardText=fmt_points(pt),
                     offer=o.get("offer") or "",
@@ -437,9 +628,7 @@ def crawl_assaview(verbose=False):
             if str(it.get("cp_media_tiktok")) == "1": ch.append("틱톡")
             ctype = map_generic_type(it.get("cp_type"))
             subj = (it.get("cp_subject") or "").strip()
-            regions = regions_from_text(subj)
-            if not regions and ("배송" in "".join(ctype) or "구매" in "".join(ctype) or "기자" in "".join(ctype)):
-                regions = ["재택"]
+            regions = regions_for_types(ctype, subj, it.get("cp_opt_name"), it.get("cp_opt_text"), it.get("cp_description"))
             pt = to_int(it.get("cp_point")) or 0
             ptxt = (it.get("cp_point_text") or "").strip()
             if pt > 0:
@@ -489,9 +678,7 @@ def crawl_modootogether(verbose=False):
             deadline, always = parse_deadline_text(it.get("cp_day"))
             if is_expired(deadline):
                 continue
-            regions = regions_from_text(subj)
-            if not regions and any(k in "".join(ctype) for k in ("배송", "구매", "기자")):
-                regions = ["재택"]
+            regions = regions_for_types(ctype, subj, it.get("cp_description"))
             pt = to_int(it.get("cp_point")) or 0
             out.append(mk(
                 src, site, cid, title=subj,
@@ -535,9 +722,7 @@ def _cms_crawl(source, site, endpoint, detail, img_base, params, max_pages=30, v
             deadline, always = parse_deadline_text(it.get("cp_day"))
             if is_expired(deadline):
                 continue
-            regions = regions_from_text(subj)
-            if not regions and any(k in "".join(ctype) for k in ("배송", "구매", "기자")):
-                regions = ["재택"]
+            regions = regions_for_types(ctype, subj, desc)
             pt = to_int(it.get("cp_point")) or 0
             out.append(mk(
                 source, site, cid, title=subj,
@@ -601,9 +786,7 @@ def crawl_ringble(verbose=False):
                 deadline, always = parse_deadline_text(due)
                 if is_expired(deadline):
                     continue
-                reg = regions_from_text(title)
-                if not reg and any(k in kind_txt for k in ("제품", "구매평", "기자단")):
-                    reg = ["재택"]
+                reg = regions_for_types(types, title, offer)
                 mm = re.search(r"신청\s*([\d,]+)\s*/\s*([\d,]+)", got)
                 applicants = to_int(mm.group(1)) if mm else None
                 recruit = to_int(mm.group(2)) if mm else None
@@ -720,7 +903,9 @@ def crawl_brandazine(verbose=False):
                 types.append("배송형")
             if "기자단" in channel_txt or "기자단" in text[:400]:
                 types.append("기자단")
-            regions = ["재택"] if "배송형" in types else ["전국"]
+            regions = extract_regions(it["title"], offer) if ("방문형" in types or "기자단" in types) else []
+            if not regions:
+                regions = ["재택"] if "배송형" in types else ["전국"]
             reward_text = ""
             if reward:
                 reward_text = f"{reward:,}원"
@@ -817,15 +1002,7 @@ def crawl_dinnerqueen(verbose=False):
                 ctype.append("방문형")
             if not ch:
                 ch = ["블로그"]
-            reg = []
-            for t in tags:
-                if "전국" in t:
-                    reg = ["전국"]; break
-                for name, pat in SIDO_PATTERNS:
-                    if re.search(pat, t) and name not in reg:
-                        reg.append(name)
-            if not reg and "배송형" in ctype:
-                reg = ["재택"]
+            reg = regions_for_types(ctype, title_txt, desc)
             deadline, always = parse_deadline_text(dday)
             if is_expired(deadline):
                 continue
@@ -893,8 +1070,8 @@ def crawl_mrblog(verbose=False):
         if "clip" in sns_cls: ch.append("클립")
         if not ch:
             ch = ["블로그"]
-        regs = regions_from_free_text(area)
         types = ["방문형"] if "배송" not in desc else ["배송형"]
+        regs = regions_for_types(types, title, area, desc)
         deadline, always = parse_deadline_text(dday)
         if dday == "D-Day":
             deadline = TODAY.isoformat()
@@ -956,6 +1133,392 @@ def crawl_inpock(verbose=False):
     return clean_dedup(out)
 
 
+# ------------------------------------------------------------ 2026-12-22 추가 (유료·공개 API) ----
+TAGBY_CHANNEL = {
+    "INSTAGRAM": "인스타그램", "INSTAGRAM_REELS": "릴스", "BLOG": "블로그",
+    "YOUTUBE": "유튜브", "YOUTUBE_SHORTS": "유튜브", "YOUTUBE_COMBINE": "유튜브",
+    "TIKTOK": "틱톡", "CLIP": "클립",
+}
+
+
+def crawl_tagby(verbose=False):
+    """태그바이(tagby.io) — 공개 JSON API(로그인 없음) + 상세 API.
+    - 목록: GET https://tagby.io/api/tagby/campaign/list/biz?sort=RECENT&page=N&size=50 (헤더 X-Api-Version: v2)
+    - 상세: POST https://tagby.io/api/sync/campaign/info/public/ {"campaign_idx": idx}
+    - is_external=true(아싸뷰·포블로그 등 외부 연동 — 원 사이트와 중복)는 제외
+    - selection_at 이 없고 is_endless=true 인 캠페인은 상시모집(alwaysOpen)"""
+    src, site = "tagby", "태그바이"
+    api = "https://tagby.io/api/tagby/campaign/list/biz"
+    hdr = {"Accept": "application/json", "X-Api-Version": "v2", "Referer": "https://tagby.io/recruit"}
+    candidates = []
+    idle_pages = 0
+    for page in range(1, 31):
+        d = http_json(api, params={"sort": "RECENT", "page": page, "size": 50}, headers=hdr, sleep=0.15)
+        if not d:
+            break
+        lst = (d.get("data") or {}).get("result") or []
+        if not lst:
+            break
+        added = 0
+        for it in lst:
+            if it.get("is_external"):
+                continue
+            sel = it.get("selection_at")
+            deadline = iso_to_kst_date(sel) if sel else None
+            if deadline and is_expired(deadline):
+                continue
+            candidates.append((it, deadline))
+            added += 1
+        idle_pages = idle_pages + 1 if added == 0 else 0
+        if idle_pages >= 4:
+            break
+    log(f"  tagby candidates={len(candidates)}", verbose)
+
+    detail_api = "https://tagby.io/api/sync/campaign/info/public/"
+    d_hdr = {"Accept": "application/json", "X-Api-Version": "v2", "Origin": "https://tagby.io",
+             "Referer": "https://tagby.io/recruit", "Content-Type": "application/json"}
+
+    def build(entry):
+        it, deadline = entry
+        idx = it.get("idx")
+        dd = http_post_json(detail_api, json_body={"campaign_idx": idx}, headers=d_hdr, sleep=0.04, retries=2)
+        det = (dd or {}).get("data") if isinstance(dd, dict) else None
+        det = det or {}
+        if det:
+            deadline = iso_to_kst_date(det.get("selection_at")) or deadline
+            always = bool(det.get("is_endless")) and not deadline
+            if deadline and is_expired(deadline):
+                return None
+        else:
+            always = not deadline
+        brand = (det.get("brand_name") or it.get("brand_name") or "").strip()
+        title = re.sub(r"\s+", " ", det.get("title") or it.get("title") or "").strip()
+        if brand and brand not in title:
+            title = f"[{brand}] {title}"
+        ch = [TAGBY_CHANNEL[c] for c in (det.get("sns_channel") or it.get("sns_channel") or []) if c in TAGBY_CHANNEL]
+        ctype, regions, offers = [], [], []
+        for ci in (det.get("campaign_item_list") or []):
+            if ci.get("is_delivery"):
+                ctype.append("배송형")
+            if (ci.get("offer_item") or "").upper() == "OFFLINE":
+                ctype.append("방문형")
+            if ci.get("title"):
+                offers.append(str(ci.get("title")).strip())
+            addr = ci.get("visit_address_basic") or ""
+            if addr:
+                regions.extend(extract_regions(addr))
+        ttype = (det.get("type") or it.get("type") or "").upper()
+        if ttype == "PURCHASE_REVIEW":
+            ctype.append("구매평")
+        if "기자단" in (det.get("category") or "") or "기자단" in title:
+            ctype.append("기자단")
+        if not ctype:
+            ctype = ["기타"]
+        if not regions:
+            regions = regions_for_types(ctype, title, det.get("detail_text") or "")
+        if not regions and "방문형" in ctype:
+            regions = ["전국"]
+        vals = [v for v in ([to_int(det.get("reward_point")) or 0] +
+                            [to_int(r.get("price")) or 0 for r in (det.get("campaign_reward_list") or [])
+                             if (r.get("type") or "").upper() == "CASH"]) if v]
+        reward = max(vals) if vals else (to_int(it.get("cash_reward")) or 0)
+        offer = " / ".join(dict.fromkeys(offers)) or (det.get("detail_text") or "").strip()[:120]
+        return mk(
+            src, site, idx, title=title,
+            url=f"https://tagby.io/recruit/{idx}",
+            image=it.get("thumb_img_url") or det.get("thumb_img_url") or "",
+            channels=ch, types=ctype, regions=regions,
+            reward=reward or None, rewardText=(fmt_points(reward) if reward else ""),
+            offer=offer,
+            applicants=to_int(it.get("apply_count")),
+            recruit=to_int(it.get("max_apply_count")),
+            deadline=deadline, alwaysOpen=always,
+        )
+
+    out = []
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        futs = [ex.submit(build, c) for c in candidates]
+        for f in as_completed(futs):
+            try:
+                res = f.result()
+                if res:
+                    out.append(res)
+            except Exception:
+                log("  tagby detail error: " + traceback.format_exc(limit=1), verbose)
+    log(f"  tagby total={len(out)}", verbose)
+    return clean_dedup(out)
+
+
+WEU_CHANNEL = {"네이버 블로그": "블로그", "인스타그램": "인스타그램", "유튜브": "유튜브",
+               "틱톡": "틱톡", "네이버 클립": "클립", "릴스": "릴스"}
+
+
+def crawl_weu(verbose=False):
+    """위뷰(WE:U, weu.kr) — SSR 목록(ko-kr/campaignlist?page=N) 카드 파싱.
+    페이지=N은 1~N 페이지를 누적 렌더링하므로 page=1로 전체 페이지 수를 확인한 뒤 마지막 페이지를 한 번에 받는다.
+    카드 data-testid: campaign-card / card-deadline / card-area / card-name / card-offer / card-seats / card-points / svg[aria-label]"""
+    src, site = "weu", "위뷰"
+    base = "https://weu.kr"
+
+    def fetch_cards(page):
+        r = http_get(f"{base}/ko-kr/campaignlist", params={"page": page}, sleep=0.2, timeout=25)
+        if r is None:
+            return None, []
+        doc = LH.fromstring(r.text)
+        return doc, doc.xpath('//a[@data-testid="campaign-card"]')
+
+    doc, first_cards = fetch_cards(1)
+    if not first_cards:
+        return []
+    maxp = 1
+    for href in doc.xpath('//a[contains(@href,"campaignlist?page=")]/@href'):
+        mm = re.search(r"page=(\d+)", href)
+        if mm:
+            maxp = max(maxp, int(mm.group(1)))
+    all_cards = first_cards
+    if maxp > 1:
+        _, all_cards = fetch_cards(maxp)
+        if not all_cards:
+            all_cards = first_cards
+
+    def txt(a, testid):
+        els = a.xpath(f'.//*[@data-testid="{testid}"]')
+        return re.sub(r"\s+", " ", els[0].text_content()).strip() if els else ""
+
+    out, seen = [], set()
+    for a in all_cards:
+        href = a.get("href") or ""
+        m = re.search(r"/detailPage/(\d+)", href)
+        if not m or m.group(1) in seen:
+            continue
+        cid = m.group(1)
+        seen.add(cid)
+        name, offer = txt(a, "card-name"), txt(a, "card-offer")
+        deadline, always = parse_deadline_text(txt(a, "card-deadline"))
+        if is_expired(deadline):
+            continue
+        area = txt(a, "card-area")
+        regs = extract_regions(area, name, offer)
+        district = ""
+        if "·" in area:
+            parts = [p.strip() for p in area.split("·") if p.strip()]
+            if len(parts) >= 2 and parts[1] not in ("기타",):
+                district = parts[1]
+        channels = []
+        for lbl in a.xpath(".//svg/@aria-label"):
+            ch = WEU_CHANNEL.get(lbl.strip())
+            if ch and ch not in channels:
+                channels.append(ch)
+        pts = txt(a, "card-points")
+        reward = to_int(pts) if pts else None
+        seats = txt(a, "card-seats")
+        applicants = recruit = None
+        mm = re.search(r"신청\s*([\d,]+)", seats)
+        if mm:
+            applicants = to_int(mm.group(1))
+        mm = re.search(r"정원\s*([\d,]+)", seats)
+        if mm:
+            recruit = to_int(mm.group(1))
+        types = ["기자단"] if "기자단" in (name + " " + offer) else ["방문형"]
+        if not regs and "배송형" in types:
+            regs = ["재택"]
+        img = a.xpath(".//img/@src")
+        out.append(mk(
+            src, site, cid, title=name,
+            url=f"{base}/ko-kr/detailPage/{cid}",
+            image=(img[0] if img else ""),
+            channels=channels, types=types, regions=regs, district=district,
+            reward=reward, rewardText=(fmt_points(reward) if reward else ""),
+            offer=offer, applicants=applicants, recruit=recruit,
+            deadline=deadline, alwaysOpen=always,
+        ))
+    log(f"  weu total={len(out)} (maxpage={maxp})", verbose)
+    return clean_dedup(out)
+
+
+def crawl_reviewus(verbose=False):
+    """리뷰어스(reviewus.co.kr) — 공개 JSON 목록(review_campaign_list.php?json=list&page=N).
+    scroll AJAX와 같은 공개 엔드포인트. cp_media_* 플래그·cp_point_cut·cp_order_cut/cp_recruit_cut·cp_day(D-Day N) 제공."""
+    src, site = "reviewus", "리뷰어스"
+    endpoint = "https://reviewus.co.kr/review_campaign_list.php"
+    hdr = {"Accept": "application/json", "X-Requested-With": "XMLHttpRequest",
+           "Referer": "https://reviewus.co.kr/review_campaign_list.php"}
+    out = []
+    for page in range(1, 21):
+        d = http_json(endpoint, params={"json": "list", "page": page}, headers=hdr, sleep=0.15)
+        if not d:
+            break
+        lst = d.get("list") or []
+        if not lst:
+            break
+        for it in lst:
+            cid = it.get("cp_id")
+            subj = (it.get("cp_subject") or "").strip()
+            desc = re.sub(r"\s+", " ", str(it.get("cp_description") or "")).strip()
+            ctype = map_generic_type(it.get("cp_type_cut"))
+            deadline, always = parse_deadline_text(it.get("cp_day") or "")
+            if is_expired(deadline):
+                continue
+            ch = []
+            for flag, name in (("cp_media_blog", "블로그"), ("cp_media_instagram", "인스타그램"),
+                               ("cp_media_instagram_reels", "릴스"), ("cp_media_youtube", "유튜브"),
+                               ("cp_media_youtube_shorts", "유튜브"), ("cp_media_tiktok", "틱톡")):
+                if str(it.get(flag)) == "1" and name not in ch:
+                    ch.append(name)
+            regions = regions_for_types(ctype, subj, desc, it.get("cp_addr1"))
+            pt = to_int(it.get("cp_point_cut")) or 0
+            out.append(mk(
+                src, site, cid, title=subj,
+                url=f"https://reviewus.co.kr/review_campaign.php?cp_id={cid}",
+                image=urljoin("https://reviewus.co.kr/", (it.get("cp_img_cut") or "").lstrip("./")),
+                channels=ch, types=ctype, regions=regions,
+                reward=pt or None, rewardText=(fmt_points(pt) if pt else ""),
+                offer=desc,
+                applicants=to_int(it.get("cp_order_cut")), recruit=to_int(it.get("cp_recruit_cut")),
+                deadline=deadline, alwaysOpen=always,
+            ))
+        if len(lst) < 12:
+            break
+    log(f"  reviewus total={len(out)}", verbose)
+    return clean_dedup(out)
+
+
+WEREVIEW_CHANNEL = {"REELS": "릴스", "SHORTS": "유튜브", "TIKTOK": "틱톡", "CLIP": "클립",
+                    "BLOG": "블로그", "INSTAGRAM": "인스타그램", "YOUTUBE": "유튜브"}
+
+
+def crawl_wereview(verbose=False):
+    """위리뷰(wereview.fun) — 공개 캠페인 검색 API(POST /api/campaign/search).
+    body {"campaignStatus":"APPLY"} + page/size=100 으로 모집 중 캠페인만 조회. 원고료(rewardAmount)·제품가(itemValue) 포함."""
+    src, site = "wereview", "위리뷰"
+    api = "https://www.wereview.fun/api/campaign/search"
+    hdr = {"Accept": "application/json", "Content-Type": "application/json",
+           "Origin": "https://www.wereview.fun", "Referer": "https://www.wereview.fun/campaign-list"}
+    out = []
+    for page in range(1, 11):
+        url = f"{api}?sort=pinned,desc&sort=campaignStatusSequence,asc&page={page}&size=100"
+        d = http_post_json(url, json_body={"campaignStatus": "APPLY"}, headers=hdr, sleep=0.2, timeout=25)
+        if not d or not d.get("success"):
+            break
+        data = d.get("data") or {}
+        lst = data.get("content") or []
+        if not lst:
+            break
+        for it in lst:
+            cid = it.get("id")
+            tl = it.get("campaignCycleTimeline") or {}
+            m = re.search(r"(20\d{2})-(\d{2})-(\d{2})", str(tl.get("campaignApplyEndDate") or ""))
+            deadline = f"{m.group(1)}-{m.group(2)}-{m.group(3)}" if m else None
+            if is_expired(deadline):
+                continue
+            brand = (it.get("brandName") or "").strip()
+            name = (it.get("productName") or "").strip() or (it.get("storeName") or "").strip()
+            title = f"[{brand}] {name}" if brand and brand not in name else name
+            ctype = []
+            ct = (it.get("campaignType") or "").upper()
+            et = (it.get("experienceType") or "").lower()
+            if "purchase" in et or "payback" in et:
+                ctype.append("구매평")
+            if ct == "STORE" or "store" in et:
+                ctype.append("방문형")
+            if "delivery" in et or (ct == "PRODUCT" and not ctype):
+                ctype.append("배송형")
+            if not ctype:
+                ctype.append("기타")
+            ch = [WEREVIEW_CHANNEL[x] for x in [str(it.get("mediaType") or "").upper()] if x in WEREVIEW_CHANNEL]
+            regions, district = [], ""
+            addr = it.get("storeAddress") or {}
+            if isinstance(addr, dict):
+                for key in ("addressDepth1", "addressDepth2", "roadAddress", "jibunAddress"):
+                    if addr.get(key):
+                        regions.extend(extract_regions(addr.get(key)))
+                district = str(addr.get("addressDepth2") or "").strip()
+            if not regions:
+                regions = regions_for_types(ctype, title)
+            reward = to_int(it.get("rewardAmount")) or 0
+            out.append(mk(
+                src, site, cid, title=title,
+                url=f"https://www.wereview.fun/campaign/{cid}",
+                image=it.get("thumbnailImage") or "",
+                channels=ch, types=ctype, regions=regions, district=district,
+                reward=reward or None, rewardText=(f"{reward:,}원" if reward else ""),
+                offer=(it.get("serveText") or "").strip(),
+                applicants=to_int(it.get("displayApplyCount")), recruit=to_int(it.get("maxApplyCount")),
+                deadline=deadline,
+            ))
+        total_pages = to_int(data.get("totalPages")) or 1
+        if page >= total_pages:
+            break
+    log(f"  wereview total={len(out)}", verbose)
+    return clean_dedup(out)
+
+
+REVU_MEDIA = {"blog": "블로그", "instagram": "인스타그램", "youtube": "유튜브", "clip": "클립",
+              "tiktok": "틱톡"}
+
+
+def crawl_revu(verbose=False):
+    """레뷰(revu.net) — 공개 목록 API(api.weble.net/v1/campaigns/{deadline,high-selection,premier,trending,upcoming}).
+    전체 목록(/v1/campaigns)은 401 로그인 필요하지만, 홈·기획전 공개 엔드포인트 5종은 로그인 없이 조회 가능.
+    모집 중(status=REQUEST, 신청기간 내)만 추림. 레뷰 포인트·원고료·프리미어 캠페인 포함."""
+    src, site = "revu", "레뷰"
+    hdr = {"Accept": "application/json", "Origin": "https://www.revu.net", "Referer": "https://www.revu.net/"}
+    items = {}
+    for seg in ("deadline", "high-selection", "premier", "trending", "upcoming"):
+        d = http_json(f"https://api.weble.net/v1/campaigns/{seg}", params={"limit": 100, "page": 1},
+                      headers=hdr, sleep=0.15, timeout=25)
+        for it in (d or {}).get("items") or []:
+            if it.get("id") is not None:
+                items.setdefault(it["id"], it)
+    today = TODAY.isoformat()
+    out = []
+    for it in items.values():
+        if (it.get("status") or "").upper() != "REQUEST":
+            continue
+        started = str(it.get("requestStartedOn") or "0000-00-00")[:10]
+        ended = str(it.get("requestEndedOn") or "9999-99-99")[:10]
+        if not (started <= today <= ended):
+            continue
+        if is_expired(ended):
+            continue
+        cid = it.get("id")
+        cats = [str(c) for c in (it.get("category") or [])]
+        ctype = []
+        if any("방문" in c for c in cats):
+            ctype.append("방문형")
+        if "배송형" in cats:
+            ctype.append("배송형")
+        if any("기자단" in c for c in cats):
+            ctype.append("기자단")
+        if any("구매" in c or "페이백" in c for c in cats):
+            ctype.append("구매평")
+        if not ctype:
+            ctype = ["기타"]
+        ch = [REVU_MEDIA.get(str(it.get("media") or "").lower(), "")]
+        ch = [c for c in ch if c]
+        venue = it.get("venue") or {}
+        regions = extract_regions(venue.get("addressFirst")) or regions_for_types(ctype, it.get("item"), it.get("localTag"))
+        cd = it.get("campaignData") or {}
+        pt = to_int(cd.get("point")) or 0
+        reward_txt = str(cd.get("reward") or "").strip()
+        offer = "" if reward_txt.replace(" ", "") in ("레뷰포인트", "") else reward_txt
+        st = it.get("campaignStats") or {}
+        title = str(it.get("item") or "").strip()
+        if (it.get("type") or "") in ("premier", "naver_influencer") and "프리미어" not in title:
+            title = f"[프리미어] {title}"
+        out.append(mk(
+            src, site, cid, title=title,
+            url=f"https://www.revu.net/campaign/{cid}",
+            image=it.get("thumbnail") or "",
+            channels=ch, types=ctype, regions=regions,
+            reward=pt or None, rewardText=(fmt_points(pt) if pt else ""),
+            offer=offer, applicants=to_int(st.get("requestCount")), recruit=to_int(it.get("reviewerLimit")),
+            deadline=ended,
+        ))
+    log(f"  revu total={len(out)} (public segments union={len(items)})", verbose)
+    return clean_dedup(out)
+
+
 CRAWLERS = {
     "reviewnote": crawl_reviewnote,
     "ringble": crawl_ringble,
@@ -967,12 +1530,18 @@ CRAWLERS = {
     "modootogether": crawl_modootogether,
     "mrblog": crawl_mrblog,
     "inpock": crawl_inpock,
+    "tagby": crawl_tagby,
+    "weu": crawl_weu,
+    "reviewus": crawl_reviewus,
+    "wereview": crawl_wereview,
+    "revu": crawl_revu,
 }
 
 SITE_META = {
     "reviewnote": "리뷰노트", "ringble": "링블", "brandazine": "브랜더진", "dinnerqueen": "디너의여왕",
     "assaview": "아싸뷰", "reviewwave": "리뷰웨이브", "bloglab": "블로그랩", "modootogether": "모두모여체험단",
-    "mrblog": "미블", "inpock": "인포크딜",
+    "mrblog": "미블", "inpock": "인포크딜", "tagby": "태그바이", "weu": "위뷰", "reviewus": "리뷰어스",
+    "wereview": "위리뷰", "revu": "레뷰",
 }
 
 

@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-21T18:38:01+09:00",
+ "generated_at": "2026-12-22T17:44:58+09:00",
  "blog_source": {
   "url": "https://blog.naver.com/yexnax/221986096185",
   "mobile_url": "https://m.blog.naver.com/yexnax/221986096185",
@@ -11,10 +11,10 @@
  },
  "counts": {
   "from_blog": 171,
-  "supplement": 10,
-  "total": 181,
-  "crawl_supported": 10,
-  "active": 126,
+  "supplement": 11,
+  "total": 182,
+  "crawl_supported": 15,
+  "active": 127,
   "dormant": 21,
   "dead": 33
  },
@@ -48,11 +48,11 @@
    "status": "active",
    "http_status": 200,
    "crawl": {
-    "supported": false,
-    "method": "spa",
-    "endpoint": null,
-    "robots": "unknown",
-    "note": "Angular SPA. 로그인 없이 목록 일부 조회 가능하나 공개 API 미확인 — v2 후보"
+    "supported": true,
+    "robots": "allowed",
+    "method": "json_api",
+    "endpoint": "https://api.weble.net/v1/campaigns/{deadline,high-selection,premier,trending,upcoming}?limit=100&page=1",
+    "note": "공개 기획전 API 5종(로그인 없음). 전체 목록 /v1/campaigns 는 401(로그인 필요). 모집중(status=REQUEST, 신청기간 내)만 추림. 레뷰 포인트·원고료·프리미어 캠페인 포함"
    }
   },
   {
@@ -106,7 +106,7 @@
     "method": "unknown",
     "endpoint": null,
     "robots": "unknown",
-    "note": "SSR 페이지지만 캠페인 목록이 JS로 로드(추정) — v2 후보"
+    "note": "인품사 — 공개 JSON(/campaign/search_list.json, 663건) 확인했으나 2026-12-22 기준 모집중 0건(최신 마감 12-14)이라 현재 수집 제외"
    }
   },
   {
@@ -156,11 +156,11 @@
    "status": "active",
    "http_status": 200,
    "crawl": {
-    "supported": false,
-    "method": "spa",
-    "endpoint": null,
-    "robots": "unknown",
-    "note": "숏폼 캠페인 사이트, SPA — v2 후보"
+    "supported": true,
+    "robots": "allowed",
+    "method": "json_api",
+    "endpoint": "POST https://www.wereview.fun/api/campaign/search?sort=pinned,desc&sort=campaignStatusSequence,asc&page={page}&size=100 (body {\"campaignStatus\":\"APPLY\"})",
+    "note": "공개 검색 API(로그인 없음). 모집중(APPLY)만. 원고료(rewardAmount)·제품가(itemValue)·매체(REELS/SHORTS/CLIP)·체험유형·매장주소(addressDepth1~3) 포함"
    }
   },
   {
@@ -498,11 +498,11 @@
    "status": "active",
    "http_status": 200,
    "crawl": {
-    "supported": false,
-    "method": "spa_nuxt",
-    "endpoint": null,
-    "robots": "unknown",
-    "note": "Nuxt3 SPA. SSR 응답에 필터 설정만 포함, 목록은 API 호출 — v2 후보"
+    "supported": true,
+    "robots": "allowed",
+    "method": "json_api+detail",
+    "endpoint": "https://tagby.io/api/tagby/campaign/list/biz?sort=RECENT&page={page}&size=50 (X-Api-Version: v2) + POST https://tagby.io/api/sync/campaign/info/public/",
+    "note": "공개 목록·상세 API(로그인 없음). 외부 연동(is_external) 제외, 태그바이 자체 캠페인만. 현금 리워드(cash_reward/reward_point)·SNS 채널·방문주소·배송/방문 유형·상시(is_endless) 포함"
    }
   },
   {
@@ -571,10 +571,10 @@
    "http_status": 200,
    "crawl": {
     "supported": false,
-    "method": "spa_app",
+    "method": "app_only",
     "endpoint": null,
     "robots": "unknown",
-    "note": "Next.js SPA + 앱 중심(오늘룩). 공개 목록 API 미확인 — v2 후보"
+    "note": "오늘룩 — Next.js(앱 라우터). 웹은 브랜드 소개·지원 안내만 있고 크리에이터 캠페인 목록은 앱 전용(공개 목록 API 없음). api20.nmodelin.com은 /business/contact(광고주 문의)만 사용 — 2026-12-22 확인"
    }
   },
   {
@@ -700,7 +700,7 @@
     "method": "spa_vue",
     "endpoint": null,
     "robots": "unknown",
-    "note": "Vue SPA. /api 기반 목록 AJAX — v2 후보(주요 사이트)"
+    "note": "스타일씨 — Vue SPA. 공개 API api2.stylec.co.kr:6439/v1/trial 확인됐으나 비표준 포트(6439)라 이 환경에서 연결 거부 — 표준 포트/프록시 확인 필요"
    }
   },
   {
@@ -1884,11 +1884,11 @@
    "status": "active",
    "http_status": 200,
    "crawl": {
-    "supported": false,
-    "method": "unknown",
-    "endpoint": null,
-    "robots": "unknown",
-    "note": "리뷰어스 SSR 163KB(api 힌트) — v2 후보"
+    "supported": true,
+    "robots": "allowed",
+    "method": "ajax_json",
+    "endpoint": "https://reviewus.co.kr/review_campaign_list.php?json=list&page={page}",
+    "note": "공개 JSON 목록(스크롤 AJAX와 동일 엔드포인트). cp_media_*·cp_point_cut·cp_order_cut/cp_recruit_cut·cp_day(D-Day N) 포함"
    }
   },
   {
@@ -3131,6 +3131,24 @@
     "endpoint": "https://link.inpock.co.kr/admin/offer/public/campaign/official?page={page}",
     "robots": "allowed",
     "note": "Next.js __NEXT_DATA__.initialCampaignList (JSON). 릴스 위주 유료 캠페인(20~30만원 리워드), reward_amount·recruitment_count·application_count·recruitment_close_at·status(RECRUITING) 포함"
+   }
+  },
+  {
+   "id": "weu",
+   "name": "위뷰 (WE:U)",
+   "url": "https://weu.kr/ko-kr/campaignlist",
+   "origin": "supplement",
+   "blog_num": null,
+   "section": "supplement_general",
+   "section_label": "☆ 보강: 종합·지역 체험단",
+   "status": "active",
+   "http_status": null,
+   "crawl": {
+    "supported": true,
+    "method": "ssr_html",
+    "endpoint": "https://weu.kr/ko-kr/campaignlist?page={page} (page=N은 1~N 누적 렌더링)",
+    "robots": "allowed",
+    "note": "SSR 카드(data-testid=campaign-card). 방문형 추첨 위주. 제목·제공내역·지역(시·도·권역)·채널·D-day·신청/정원·포인트(+P) 포함. 로그인 없이 조회"
    }
   },
   {
