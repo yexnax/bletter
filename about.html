@@ -106,11 +106,11 @@
 
         <ul class="about-stats">
           <li class="about-stat">
-            <p class="about-stat-num"><span data-stat="total">8,429</span><span class="about-stat-unit">건</span></p>
+            <p class="about-stat-num"><span data-stat="total">8,423</span><span class="about-stat-unit">건</span></p>
             <p class="about-stat-label">수집 캠페인</p>
           </li>
           <li class="about-stat about-stat-accent">
-            <p class="about-stat-num"><span data-stat="paid">2,027</span><span class="about-stat-unit">건</span></p>
+            <p class="about-stat-num"><span data-stat="paid">2,026</span><span class="about-stat-unit">건</span></p>
             <p class="about-stat-label">원고료 확정 캠페인</p>
           </li>
           <li class="about-stat">
@@ -144,7 +144,7 @@
           <details class="about-faq-item">
             <summary><span class="about-faq-num" aria-hidden="true">Q2</span><span class="about-faq-q">어떤 캠페인이 올라오나요?</span></summary>
             <div class="about-faq-a">
-              <p>블로그·인스타 피드·인스타 릴스·네이버 클립·틱톡·유튜브·샤오홍슈 채널의 방문형·배송형·구매평·기자단 캠페인을 공개된 원본 사이트에서 수집합니다. 현재 원고료 확정 캠페인은 <strong data-stat="paid">2,027</strong>건이며, 원고료·포인트는 ₩ 금액으로 통일해 표시합니다. 신청·선정·진행은 각 원본 사이트에서 이루어집니다.</p>
+              <p>블로그·인스타 피드·인스타 릴스·네이버 클립·틱톡·유튜브·샤오홍슈 채널의 방문형·배송형·구매평·기자단 캠페인을 공개된 원본 사이트에서 수집합니다. 현재 원고료 확정 캠페인은 <strong data-stat="paid">2,026</strong>건이며, 원고료·포인트는 ₩ 금액으로 통일해 표시합니다. 신청·선정·진행은 각 원본 사이트에서 이루어집니다.</p>
             </div>
           </details>
           <details class="about-faq-item">
@@ -224,12 +224,20 @@
         .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
         .then(function (data) {
           var list = Array.isArray(data) ? data : (data.campaigns || []);
-          var total = (data && data.total) || list.length;
           var sources = (data && Array.isArray(data.sources) && data.sources.length) || 0;
+          // 메인 페이지 국내 협업 기본 화면과 같은 기준: 오늘(KST) 기준 마감되지 않은 한국어 캠페인
+          var today = (data && data.today) || "";
+          function isActive(c) {
+            if (!c) return false;
+            if (c.lang === "en") return false;
+            if (c.alwaysOpen || !c.deadline) return true;
+            return !today || String(c.deadline).slice(0, 10) >= today;
+          }
+          var active = list.filter(isActive);
+          var total = active.length;
           var counts = {};
           var paid = 0;
-          list.forEach(function (c) {
-            if (!c) return;
+          active.forEach(function (c) {
             if (c.site) counts[c.site] = (counts[c.site] || 0) + 1;
             if (c.rewardKind === "원고료 확정") paid++;
           });
