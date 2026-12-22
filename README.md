@@ -48,7 +48,7 @@ python3 -m http.server 8765
 ### B. GitHub Pages — **현재 배포 방식 (2026-12-22 오픈)**
 
 - 저장소: **https://github.com/yexnax/bletter** (public, `main`)
-- 공개 주소: **https://han.yexna.kr/bletter/** — `yexnax.github.io` 저장소에 연결된 커스텀 도메인(`han.yexna.kr`)이 프로젝트 사이트에도 적용되어, `https://yexnax.github.io/bletter/` 는 `https://han.yexna.kr/bletter/` 로 301 이동합니다.
+- 공개 주소: **https://bletter.kr/** — 저장소 루트의 `CNAME`(`bletter.kr`)으로 커스텀 도메인을 연결했습니다(아이티이지 웹 DNS: 루트 A 4개 GitHub Pages IP + `www` CNAME `yexnax.github.io`). 이전 주소 `https://han.yexna.kr/bletter/`·`https://yexnax.github.io/bletter/` 는 `https://bletter.kr/` 로 이동합니다.
 - 설정: 저장소 **Settings → Pages → Source: `GitHub Actions`** (워크플로 `deploy-pages`로 배포). `data/campaigns.json` 등 모든 경로가 상대경로(`./...`)라 `/bletter/` 하위 경로에서도 동작합니다.
 - 워크플로 `.github/workflows/bletter.yml`: `crawl` job(하루 4회 크롤→검증→`data/campaigns.json` 커밋) 후 `deploy` job이 **`ref: main`으로 최신 커밋을 체크아웃**해 Pages에 배포합니다. (`deploy` job이 이벤트 SHA로 체크아웃하면 크롤이 방금 커밋한 데이터가 아닌 직전 데이터를 배포하게 되므로 반드시 `ref: main` 유지.)
 
@@ -327,11 +327,20 @@ python3 scripts/validate_data.py data/campaigns.json
 | 지역 표시 | `지역▾` 필터(서울 623·경기 399·부산 121·인천 95…)와 카드 하단 지역 태그(`서울 · 강남` 등 `district` 포함)에 반영 |
 | 스크린샷·검증 | 라이브(`han.yexna.kr/bletter`) 실측 — PC 1920px 4열 · 모바일 392px 3열(360·375·390·412·430·720px 모두 3열, 721px부터 4열), 카드 내부 넘침 0·가로 스크롤 0·JS 오류 0 → `screenshots/bletter-desktop.png`(1920×945), `bletter-mobile-top.png`·`bletter-mobile-cards.png`(392×945) |
 
+### 2026-12-22 (6) 커스텀 도메인 `bletter.kr` 연결
+
+| 항목 | 결과 |
+| --- | --- |
+| 도메인 | **bletter.kr** 1년 등록 (아이티이지, 아르스, 10,670원, 2026-12-22 22:41:44 입금완료) |
+| DNS (아이티이지 웹 DNS, Serial 2026122211) | 루트 A `185.199.108.153`·`.109.153`·`.110.153`·`.111.153` (+ NS ns1/ns2.ksdom.kr 유지) · `www` CNAME `yexnax.github.io` · 기본 파킹 A `58.239.27.115` 2건 삭제 |
+| 저장소 | `CNAME`(`bletter.kr`) 추가 · `index.html`에 `canonical`·`og:url` = `https://bletter.kr/` 추가 |
+| 공개 URL | **https://bletter.kr/** |
+
 ---
 
 ## 10. 남은 일 / 다음 단계
 
 1. ~~GitHub 연결·저장소 생성·push → 공개 배포~~ — **완료 (2026-12-22)**: https://han.yexna.kr/bletter/ (repo `yexnax/bletter`, GitHub Pages · Actions)
-2. (선택) 별도 도메인(예: `bletter.yexna.kr`)을 쓰려면 Pages 커스텀 도메인 또는 Netlify 연결 → AdSense 신청 · 상표는 반응 보고 제35류 셀프 출원 검토
+2. ~~커스텀 도메인 `bletter.kr` 연결~~ — **완료 (2026-12-22)**: https://bletter.kr/ (아이티이지 웹 DNS + 저장소 루트 `CNAME`) → AdSense 신청 · 상표는 반응 보고 제35류 셀프 출원 검토
 3. v2 크롤러 확장 우선순위: **스타일씨**(비표준 포트 6439 확인 필요) → 티블 → 인품사(모집 재개 시) → 캐스틱 → 리뷰메이커 등 (모두 유료·인스타/릴스 캠페인 비중이 큼) — 태그바이·위뷰·위리뷰·리뷰어스·레뷰는 2026-12-22 추가 완료
 4. 인기 검색어(실제 검색 로그 집계), NEW 배지(첫 수집 24시간), 관심 캠페인 찜(로컬스토리지) 등 UX 고도화
