@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-22T17:44:58+09:00",
+ "generated_at": "2026-12-23T00:53:56+09:00",
  "blog_source": {
   "url": "https://blog.naver.com/yexnax/221986096185",
   "mobile_url": "https://m.blog.naver.com/yexnax/221986096185",
@@ -13,7 +13,7 @@
   "from_blog": 171,
   "supplement": 11,
   "total": 182,
-  "crawl_supported": 15,
+  "crawl_supported": 19,
   "active": 127,
   "dormant": 21,
   "dead": 33
@@ -106,7 +106,7 @@
     "method": "unknown",
     "endpoint": null,
     "robots": "unknown",
-    "note": "인품사 — 공개 JSON(/campaign/search_list.json, 663건) 확인했으나 2026-12-22 기준 모집중 0건(최신 마감 12-14)이라 현재 수집 제외"
+    "note": "인품사 — 공개 JSON(/campaign/search_list.json, HTTP 201, 전체 663건) 확인. 2026-12-23 기준 모집중 0건(최근 마감 12-14)이고 원고료 필드 없음(pumPoint 0)이라 수집기 미추가"
    }
   },
   {
@@ -138,11 +138,11 @@
    "status": "active",
    "http_status": 200,
    "crawl": {
-    "supported": false,
-    "method": "unknown",
-    "endpoint": null,
-    "robots": "unknown",
-    "note": "SSR 34KB, 캠페인 링크 구조 미확인 — v2 후보"
+    "supported": true,
+    "robots": "allowed",
+    "method": "json_api",
+    "endpoint": "https://popomon.com/api_p/campaign/fetch_getcampaignlist?bigRecruitType=Lvisiting|Pshipping&recruitType=visiting|shipping|reporting|buyReview&pageNum={offset} (12건씩)",
+    "note": "공개 목록 API(로그인 없음). robots.txt는 /campaign·/campaignDetail 페이지를 막지만 /api_p 목록 API는 허용 경로. 방문·배송·기자단·구매평 4종. C_provide_reward(포인트 원고료)·C_provision_price(제공가치)·CS_type(채널)·C_recruit_type(유형)·C_regi_end_date·C_volunteer_count/C_choice_count 포함"
    }
   },
   {
@@ -210,11 +210,11 @@
    "status": "active",
    "http_status": 200,
    "crawl": {
-    "supported": false,
-    "method": "spa",
-    "endpoint": null,
-    "robots": "unknown",
-    "note": "대형 SPA(1.2MB) — API 조사 필요"
+    "supported": true,
+    "robots": "allowed",
+    "method": "ssr_html",
+    "endpoint": "https://inlink.to/campaigns (Next.js RSC initialCampaigns, 첫 페이지 30건)",
+    "note": "SSR 첫 페이지 30건만 수집(robots.txt가 /api/를 막아 페이지네이션 API는 미사용). reward_per_person(포인트)·product_info·sns_platform·campaign_type/delivery_type·request_end_at·applicants_count/max_applicants 포함"
    }
   },
   {
@@ -615,7 +615,7 @@
   },
   {
    "id": "blog-034",
-   "name": "똑똑체험단",
+   "name": "똑똑리워드",
    "url": "https://ddok.co.kr/",
    "origin": "blog",
    "blog_num": 34,
@@ -624,11 +624,11 @@
    "status": "active",
    "http_status": 200,
    "crawl": {
-    "supported": false,
-    "method": "unknown",
-    "endpoint": null,
-    "robots": "unknown",
-    "note": "SSR 16KB — v2 후보"
+    "supported": true,
+    "robots": "allowed",
+    "method": "json_api",
+    "endpoint": "https://ddok.it/api/campaigns?limit=100&cursor={nextCursor}",
+    "note": "똑똑체험단(똑똑마케팅) = 똑똑리워드(ddok.it). 공개 목록 API(커서 페이지네이션, 로그인 없음). 모집중(status=recruiting)만. 원고료=snapshotManuscriptFee(+추가원고료·영상구매·필수 추가채널), 최대 11만원. 제공내역·채널·유형·지역·신청/모집 포함"
    }
   },
   {
@@ -696,11 +696,11 @@
    "status": "active",
    "http_status": 200,
    "crawl": {
-    "supported": false,
-    "method": "spa_vue",
-    "endpoint": null,
-    "robots": "unknown",
-    "note": "스타일씨 — Vue SPA. 공개 API api2.stylec.co.kr:6439/v1/trial 확인됐으나 비표준 포트(6439)라 이 환경에서 연결 거부 — 표준 포트/프록시 확인 필요"
+    "supported": true,
+    "robots": "allowed",
+    "method": "json_api",
+    "endpoint": "https://api2.stylec.co.kr:6439/v1/trial?order=default&page={page}&count=50&include_finish=false",
+    "note": "공개 목록 API(로그인 없음, 50건/page). tr_cashback_amt(캐시 C)·it_price·wr_type_label(페이백/구매평/제공형)·sns_type·ca_name·tr_enroll_cnt/tr_recruit_max·finday 포함. 비표준 포트(6439)라 GitHub Actions 러너에서 수집"
    }
   },
   {
@@ -951,8 +951,8 @@
     "supported": true,
     "robots": "allowed",
     "method": "ssr_html",
-    "endpoint": "https://www.ringble.co.kr/category/{832,829,1048,834}?page={page}",
-    "note": "Next.js SSR 카드(.rn-k). 유형·채널·제목·제공내역·마감·신청/모집·포인트 포함. robots: /campaign 허용, /api·/search 금지"
+    "endpoint": "https://www.ringble.co.kr/category/{832,829,1048,834,1015}?page={page}",
+    "note": "Next.js SSR 카드(.rn-k). 유형·채널·제목·제공내역·마감·신청/모집·포인트 포함. 2026-12-23 인스타 카테고리(1015) 추가. robots: /campaign 허용, /api·/search 금지"
    }
   },
   {

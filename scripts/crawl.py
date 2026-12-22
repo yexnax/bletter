@@ -927,8 +927,10 @@ def crawl_ringble(verbose=False):
     """링블 — Next.js SSR 카테고리 목록(/category/{id}?page=N)."""
     src, site = "ringble", "링블"
     out = []
-    cats = {832: "방문", 829: "제품", 1048: "구매평", 834: "기자단"}
+    # 1015(인스타) 카테고리가 기존 수집기에서 빠져 있었다 (2026-12-23 추가)
+    cats = {832: "방문", 829: "제품", 1048: "구매평", 834: "기자단", 1015: "인스타"}
     for cid, kind in cats.items():
+        seen_cat = set()
         for page in range(1, 8):
             r = http_get(f"https://www.ringble.co.kr/category/{cid}", params={"page": page},
                          sleep=0.15)
@@ -938,12 +940,17 @@ def crawl_ringble(verbose=False):
             cards = doc.xpath("//a[contains(@class,'rn-k')]")
             if not cards:
                 break
+            new_found = 0
             for a in cards:
                 href = a.get("href") or ""
                 m = re.search(r"/campaign/(\d+)", href)
                 if not m:
                     continue
                 cid_num = m.group(1)
+                if cid_num in seen_cat:
+                    continue
+                seen_cat.add(cid_num)
+                new_found += 1
                 title_el = a.xpath(".//h3")
                 title = title_el[0].text_content().strip() if title_el else ""
                 media_el = a.xpath(".//*[contains(@class,'rn-media')]")
@@ -987,7 +994,7 @@ def crawl_ringble(verbose=False):
                     offer=offer, applicants=applicants, recruit=recruit,
                     deadline=deadline, alwaysOpen=always,
                 ))
-            if len(cards) < 20:
+            if len(cards) < 20 or new_found == 0:
                 break
     log(f"  ringble total={len(out)}", verbose)
     return clean_dedup(out)
@@ -2301,6 +2308,392 @@ def crawl_soohouse(verbose=False):
     return clean_dedup(out)
 
 
+# ------------------------------------------------------------ 2026-12-23 추가 (포포몬·똑똑리워드·스타일씨·인링크) ----
+
+# 포포몬 CS_type 코드 → 채널. ('BLOG_CLIP'처럼 두 채널이 합쳐진 코드도 각각 잡는다)
+POPOMON_CHANNEL_TOKENS = (
+    ("YOUTUBE", "유튜브"), ("SHORTS", "유튜브"), ("TIKTOK", "틱톡"), ("REELS", "릴스"),
+    ("INSTAGRAM", "인스타그램"), ("CLIP", "클립"), ("BLOG", "블로그"),
+)
+POPOMON_TYPE = {"visiting": "방문형", "shipping": "배송형", "reporting": "기자단", "buyReview": "구매평"}
+POPOMON_CAT_HINT = {"RESTAURANT": "맛집", "CAFE": "카페", "BEAUTY": "뷰티", "FASHION": "패션",
+                    "ROOMS": "숙박", "LEISURE": "여가", "LIFE": "생활", "FOOD": "식품", "ETC": ""}
+
+
+def _popomon_channels(cs_code, cs_text=""):
+    code = str(cs_code or "").upper()
+    out = []
+    for tok, ch in POPOMON_CHANNEL_TOKENS:
+        if tok in code and ch not in out:
+            out.append(ch)
+    if not out:
+        out = channel_from_media_text(cs_text)
+    if "COUPANG" in code or "SMARTSTORE" in code:
+        if "구매평" not in out:
+            out.append("구매평")
+    return out
+
+
+def crawl_popomon(verbose=False):
+    """포포몬(popomon.com) — 공개 목록 JSON API(/api_p/campaign/fetch_getcampaignlist).
+    robots.txt는 /campaign·/campaignDetail 페이지를 막지만 /api_p 목록 API는 허용 경로(로그인 불필요).
+    방문(visiting)·배송(shipping)·기자단(reporting)·구매평(buyReview) 4종을 pageNum(시작 오프셋, 12건 단위)으로 순회.
+    원고료 C_provide_reward(포인트), 제공가치 C_provision_price(원)."""
+    src, site = "popomon", "포포몬"
+    api = "https://popomon.com/api_p/campaign/fetch_getcampaignlist"
+    hdr = {"Accept": "application/json", "Referer": "https://popomon.com/next/campaign"}
+    out = []
+    seen_ids = set()
+    for big, rtype in (("Lvisiting", "visiting"), ("Pshipping", "shipping"),
+                       ("Lvisiting", "reporting"), ("Pshipping", "buyReview")):
+        total = None
+        off = 0
+        while off < 12000 and (total is None or off < total):
+            d = http_json(api, params={"searchAlign": "latest", "bigRecruitType": big, "recruitType": rtype,
+                                       "interestsFilter": "ALL", "pageNum": off, "snsSubFilter": ""},
+                          headers=hdr, sleep=0.12, timeout=25)
+            if not d:
+                break
+            data = d.get("data") or {}
+            if total is None:
+                total = to_int(data.get("campCount")) or 0
+            lst = data.get("contentsData") or []
+            if not lst:
+                break
+            for it in lst:
+                cidx = str(it.get("C_idx") or "").strip()
+                if not cidx or cidx in seen_ids:
+                    continue
+                seen_ids.add(cidx)
+                end = str(it.get("C_regi_end_date") or "").strip()
+                deadline = end[:10] if re.match(r"20\d{2}-\d{2}-\d{2}", end) else None
+                if is_expired(deadline):
+                    continue
+                rtype_item = it.get("C_recruit_type") or rtype
+                ctype = [POPOMON_TYPE.get(rtype_item, "기타")]
+                code = str(it.get("CS_type") or "").upper()
+                if (("COUPANG" in code or "SMARTSTORE" in code) or rtype_item == "buyReview") and "구매평" not in ctype:
+                    ctype.append("구매평")
+                ch = _popomon_channels(code, it.get("CS_type__text"))
+                title = re.sub(r"\s+", " ", str(it.get("C_title") or "")).strip()
+                offer = re.sub(r"\s+", " ", str(it.get("C_provision") or "")).strip()
+                reg = extract_regions(title) or regions_for_types(ctype, title, offer)
+                reward = to_int(it.get("C_provide_reward")) or 0
+                val = to_int(it.get("C_provision_price")) or 0
+                out.append(mk(
+                    src, site, cidx, title=title,
+                    url=f"https://popomon.com/campaign/{cidx}",
+                    image=it.get("thumb_img") or "",
+                    channels=ch, types=ctype, regions=reg,
+                    reward=(reward if reward > 0 else (val if val > 0 else None)),
+                    rewardText=(fmt_points(reward) if reward > 0 else (f"{val:,}원 상당" if val > 0 else "")),
+                    rewardKind=("원고료 확정" if reward > 0 else "제공형"),
+                    offer=offer,
+                    applicants=to_int(it.get("C_volunteer_count")),
+                    recruit=to_int(it.get("C_choice_count")),
+                    deadline=deadline, alwaysOpen=(deadline is None),
+                    cat_hint=POPOMON_CAT_HINT.get(str(it.get("CT_type") or "").upper(), ""),
+                ))
+            off += len(lst)
+        log(f"  popomon[{rtype}] total={total} collected={len(out)}", verbose)
+    log(f"  popomon total={len(out)}", verbose)
+    return clean_dedup(out)
+
+
+DDOK_CHANNEL = {
+    "blog": "블로그", "blog_p": "블로그", "blog_pp": "블로그", "influencer_blog": "블로그",
+    "instagram_feed": "인스타그램", "instagram_reels": "릴스",
+    "youtube_shorts": "유튜브", "youtube_long": "유튜브", "youtube": "유튜브",
+    "tiktok": "틱톡", "naver_clip": "클립",
+    "purchase_review": "구매평", "purchase_review_self_paid": "구매평",
+    "app_review": "구매평", "delivery_service": "구매평",
+}
+DDOK_CAT_HINT = {"푸드": "식품", "뷰티": "뷰티", "패션": "패션", "리빙": "생활", "생활건강": "생활",
+                 "운동/레저": "운동", "여행": "여행", "육아": "생활", "동물/펫": "생활",
+                 "IT테크": "생활", "어학/교육": "교육", "자동차": ""}
+
+
+def _ddok_region_prefix(address):
+    """'부산 해운대구 센텀2로 33' → '부산 해운대구' (똑똑리워드 카드 제목 앞 [시도 시군구] 규칙)."""
+    parts = re.sub(r"\s+", " ", str(address or "")).strip().split(" ")
+    if len(parts) < 2:
+        return ""
+    a = (parts[0].replace("특별시", "").replace("광역시", "").replace("특별자치시", "")
+         .replace("특별자치도", "").replace("도", ""))
+    return f"{a} {parts[1]}".strip()
+
+
+def _ddok_manuscript_fee(c):
+    """똑똑리워드 화면의 '원고료' 금액(프론트 by() 계산과 동일).
+    snapshotManuscriptFee → 없으면 adFee/additionalManuscriptFee/manuscriptFee 순.
+    + 추가 원고료 + 영상구매 원고료(2026-05-11 이후 1만원) + 필수 추가채널 원고료."""
+    vi = c.get("visitInfo") or {}
+    ad = to_int(c.get("adFee")) or 0
+    mf = to_int(vi.get("manuscriptFee")) or 0
+    add = to_int(vi.get("additionalManuscriptFee")) or 0
+    sm = c.get("snapshotManuscriptFee")
+    if sm is not None:
+        base = to_int(sm) or 0
+    elif ad > 0:
+        base = max(0, ad - add) if add > 0 else (mf if mf > 0 else ad)
+    elif mf > 0:
+        base = mf
+    else:
+        base = 0
+    total = base + add
+    if c.get("campaignType") in ("visit", "delivery") and vi.get("videoPurchase"):
+        total += 10000 if str(c.get("createdAt") or "")[:10] >= "2026-05-11" else 15000
+    rac = c.get("requiredAdditionalChannels")
+    if isinstance(rac, str):
+        try:
+            rac = json.loads(rac)
+        except Exception:
+            rac = None
+    if isinstance(rac, list):
+        for r in rac:
+            if isinstance(r, dict):
+                total += to_int(r.get("manuscriptFee")) or 0
+    return total
+
+
+def crawl_ddok(verbose=False):
+    """똑똑리워드(ddok.it) — 공개 캠페인 목록 API(/api/campaigns, 커서 페이지네이션, 로그인 없음).
+    모집중(status=recruiting, 모집마감 >= 오늘)만. 원고료 = snapshotManuscriptFee(+추가 원고료 등)."""
+    src, site = "ddok", "똑똑리워드"
+    api = "https://ddok.it/api/campaigns"
+    hdr = {"Accept": "application/json", "Referer": "https://ddok.it/"}
+    out = []
+    cursor = None
+    for _ in range(20):
+        params = {"limit": 100}
+        if cursor:
+            params["cursor"] = cursor
+        d = http_json(api, params=params, headers=hdr, sleep=0.2, timeout=25)
+        if not d:
+            break
+        lst = d.get("campaigns") or []
+        if not lst:
+            break
+        for c in lst:
+            if (c.get("status") or "").lower() != "recruiting":
+                continue
+            deadline = str(c.get("recruitDeadline") or c.get("deadline") or "")[:10] or None
+            if deadline and is_expired(deadline):
+                continue
+            vi = c.get("visitInfo") or {}
+            deal = str(c.get("dealNumber") or c.get("id") or "").strip()
+            if not deal:
+                continue
+            name = str(vi.get("companyName") or c.get("title") or "").strip()
+            if c.get("campaignType") == "visit":
+                prefix = _ddok_region_prefix(vi.get("address"))
+                title = f"[{prefix}] {name}" if prefix else name
+            else:
+                title = name
+            offer_lines = [ln.strip() for ln in str(vi.get("experienceBenefits") or "").splitlines() if ln.strip()]
+            offer = offer_lines[0] if offer_lines else ""
+            ctype = {"delivery": "배송형", "visit": "방문형", "press": "기자단"}.get(c.get("campaignType"))
+            types = [ctype] if ctype else ["기타"]
+            chs = c.get("channels") or []
+            ch = []
+            for x in chs:
+                mapped = DDOK_CHANNEL.get(str(x))
+                if mapped and mapped not in ch:
+                    ch.append(mapped)
+            if any(str(x).startswith("purchase_review") for x in chs) and "구매평" not in types:
+                types.append("구매평")
+            addr = str(vi.get("address") or "")
+            reg = extract_regions(addr) if addr else []
+            region_txt = str(c.get("region") or "")
+            if not reg and region_txt:
+                first = region_txt.split("·")[0].strip()
+                first = re.sub(r"(특별시|광역시|특별자치시|특별자치도)$", "", first)
+                if first in REGION_ORDER:
+                    reg = [first]
+            if not reg:
+                reg = regions_for_types(types, title, offer)
+            district = region_txt.split("·", 1)[1].strip() if "·" in region_txt else ""
+            fee = _ddok_manuscript_fee(c)
+            out.append(mk(
+                src, site, deal, title=title,
+                url=f"https://ddok.it/campaigns/{deal}",
+                image=c.get("thumbnailUrl") or "",
+                channels=ch, types=types, regions=reg, district=district,
+                reward=fee or None, rewardText=(f"{fee:,}원" if fee else ""),
+                rewardKind=("원고료 확정" if fee > 0 else "제공형"),
+                offer=offer,
+                applicants=to_int(c.get("currentApplicants")),
+                recruit=to_int(c.get("maxInfluencers")),
+                deadline=deadline, alwaysOpen=False,
+                cat_hint=DDOK_CAT_HINT.get(str(c.get("category") or ""), ""),
+            ))
+        cursor = d.get("nextCursor")
+        if not cursor:
+            break
+    log(f"  ddok total={len(out)}", verbose)
+    return clean_dedup(out)
+
+
+STYLEC_SNS = {"instagram": "인스타그램", "instagramreels": "릴스", "instagramstory": "인스타그램",
+              "naverblog": "블로그", "blog": "블로그", "naverclip": "클립",
+              "youtubeshorts": "유튜브", "youtube": "유튜브", "tiktok": "틱톡"}
+
+
+def crawl_stylec(verbose=False):
+    """스타일씨(stylec.co.kr) — 공개 목록 API(api2.stylec.co.kr:6439/v1/trial, count=50, include_finish=false).
+    로그인 없이 조회 가능. tr_cashback_amt(캐시 C)가 원고료/캐시백, it_price=상품가.
+    ※ 비표준 포트(6439)라 이 작업 환경에서는 아웃바운드가 막혀 있고 GitHub Actions 러너에서 직접 수집한다."""
+    src, site = "stylec", "스타일씨"
+    api = "https://api2.stylec.co.kr:6439/v1/trial"
+    hdr = {"Accept": "application/json", "Referer": "https://www.stylec.co.kr/trials/"}
+    out = []
+    total = None
+    page = 1
+    while page <= 60:
+        d = http_json(api, params={"order": "default", "page": page, "count": 50, "include_finish": "false"},
+                      headers=hdr, sleep=0.12, timeout=25)
+        if not d:
+            break
+        data = d.get("data") or {}
+        lst = data.get("data") or []
+        if total is None:
+            total = to_int(data.get("Total")) or 0
+        if not lst:
+            break
+        for it in lst:
+            wid = it.get("wr_id")
+            if not wid:
+                continue
+            finday = str(it.get("finday") or it.get("tr_recruit_finish") or "")
+            deadline = finday[:10] if re.match(r"20\d{2}-\d{2}-\d{2}", finday) else None
+            if is_expired(deadline):
+                continue
+            title = re.sub(r"\s+", " ", str(it.get("wr_subject") or "")).strip()
+            label = str(it.get("wr_type_label") or "").strip()
+            ca = str(it.get("ca_name") or "").strip()
+            types = []
+            if "구매평" in label:
+                types.append("구매평")
+            if ca in ("방문", "배달") or "방문" in label:
+                types.append("방문형")
+            if ca == "제품" and "구매평" not in types:
+                types.append("배송형")
+            if "미션" in label and not types:
+                types.append("기타")
+            if not types:
+                types.append("기타")
+            sns = str(it.get("sns_type") or "").lower()
+            ch = [STYLEC_SNS[sns]] if sns in STYLEC_SNS else []
+            if not ch and "구매평" in types:
+                ch = ["구매평"]
+            cash = to_int(it.get("tr_cashback_amt")) or 0
+            price = to_int(it.get("it_price")) or 0
+            extra = max(0, cash - price)
+            offer_bits = [ca, label]
+            if extra > 0:
+                offer_bits.append(f"추가지급 +{extra:,}C")
+            offer = " · ".join([b for b in offer_bits if b])
+            reg = extract_regions(title) or regions_for_types(types, title, it.get("wr_8") or "")
+            link = str(it.get("link") or f"/trials/{wid}")
+            out.append(mk(
+                src, site, wid, title=title,
+                url=f"https://www.stylec.co.kr{link}" if link.startswith("/") else link,
+                image=it.get("img") or "",
+                channels=ch, types=types, regions=reg,
+                reward=cash or None,
+                rewardText=(f"{cash:,}C" if cash else ""),
+                rewardKind=("원고료 확정" if cash > 0 else "제공형"),
+                offer=offer,
+                applicants=to_int(it.get("tr_enroll_cnt")),
+                recruit=to_int(it.get("tr_recruit_max")),
+                deadline=deadline, alwaysOpen=False,
+            ))
+        page += 1
+        if total and (page - 1) * 50 >= total:
+            break
+    log(f"  stylec total={len(out)}", verbose)
+    return clean_dedup(out)
+
+
+INLINK_SNS = {"coupang": "구매평", "smartstore": "구매평", "gmarket": "구매평", "etc": "구매평",
+              "instagram": "인스타그램", "instagram_reels": "릴스", "instagram_feed": "인스타그램",
+              "naver_blog": "블로그", "blog": "블로그", "naver_clip": "클립",
+              "youtube": "유튜브", "tiktok": "틱톡"}
+
+
+def _rsc_payload(html_text):
+    """Next.js RSC(self.__next_f.push) 문자열을 이어 붙여 반환."""
+    parts = []
+    for m in re.finditer(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)', html_text):
+        try:
+            parts.append(json.loads('"' + m.group(1) + '"'))
+        except Exception:
+            pass
+    return "".join(parts)
+
+
+def crawl_inlink(verbose=False):
+    """인링크(inlink.to) — /campaigns SSR 첫 페이지(30건)의 Next.js RSC initialCampaigns.
+    robots.txt가 /api/를 막고 있어 페이지네이션 API는 쓰지 않는다(SSR 첫 페이지만 수집)."""
+    src, site = "inlink", "인링크"
+    r = http_get("https://inlink.to/campaigns", sleep=0.3, timeout=25)
+    if r is None:
+        return []
+    text = _rsc_payload(r.text)
+    idx = text.find('initialCampaigns":')
+    if idx < 0:
+        log("  inlink: initialCampaigns not found", verbose)
+        return []
+    try:
+        arr, _ = json.JSONDecoder().raw_decode(text[idx + len('initialCampaigns":'):])
+    except Exception:
+        return []
+    out = []
+    for it in arr or []:
+        num = it.get("campaign_number") or it.get("id")
+        if not num:
+            continue
+        deadline = iso_to_kst_date(it.get("request_end_at"))
+        if is_expired(deadline):
+            continue
+        title = re.sub(r"\s+", " ", str(it.get("title") or "")).strip()
+        brand = str(it.get("brand_name") or "").strip()
+        if brand and brand not in title:
+            title = f"[{brand}] {title}"
+        ctype = str(it.get("campaign_type") or "")
+        dtype = str(it.get("delivery_type") or "")
+        types = []
+        if ctype == "shopping_review" or dtype == "online_purchase":
+            types.append("구매평")
+        if dtype == "delivery":
+            types.append("배송형")
+        if dtype == "visit":
+            types.append("방문형")
+        if not types:
+            types.append("기타")
+        sns = str(it.get("sns_platform") or "").lower()
+        ch = [INLINK_SNS[sns]] if sns in INLINK_SNS else []
+        if "구매평" in types and "구매평" not in ch:
+            ch.append("구매평")
+        offer = re.sub(r"\s+", " ", str(it.get("product_info") or "")).strip()
+        reward = to_int(it.get("reward_per_person")) or 0
+        reg = extract_regions(title) or regions_for_types(types, title, offer)
+        out.append(mk(
+            src, site, num, title=title,
+            url=f"https://inlink.to/campaigns/{num}",
+            image=it.get("thumbnail_url") or "",
+            channels=ch, types=types, regions=reg,
+            reward=reward or None, rewardText=(fmt_points(reward) if reward else ""),
+            rewardKind=("원고료 확정" if reward > 0 else "제공형"),
+            offer=offer,
+            applicants=to_int(it.get("applicants_count")),
+            recruit=to_int(it.get("max_applicants")),
+            deadline=deadline, alwaysOpen=False,
+        ))
+    log(f"  inlink total={len(out)}", verbose)
+    return clean_dedup(out)
+
+
 CRAWLERS = {
     "reviewnote": crawl_reviewnote,
     "ringble": crawl_ringble,
@@ -2321,6 +2714,10 @@ CRAWLERS = {
     "pickly": crawl_pickly,
     "infly": crawl_infly,
     "soohouse": crawl_soohouse,
+    "popomon": crawl_popomon,
+    "ddok": crawl_ddok,
+    "stylec": crawl_stylec,
+    "inlink": crawl_inlink,
 }
 
 SITE_META = {
@@ -2329,6 +2726,7 @@ SITE_META = {
     "mrblog": "미블", "inpock": "인포크딜", "tagby": "태그바이", "weu": "위뷰", "reviewus": "리뷰어스",
     "wereview": "위리뷰", "revu": "레뷰",
     "ondakr": "온다코리아", "pickly": "피클리", "infly": "Infly Korea", "soohouse": "Soo House",
+    "popomon": "포포몬", "ddok": "똑똑리워드", "stylec": "스타일씨", "inlink": "인링크",
 }
 
 

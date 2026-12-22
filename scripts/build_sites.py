@@ -41,8 +41,8 @@ SUPPORTED = {
              note="목록 AJAX가 JSON {layout: html}. 카드에 지역·채널·포인트·신청/모집·D-day 포함. robots: * Allow /"),
     47: dict(method="ssr_html_homepage", endpoint="https://www.mrblog.net/",
              note="홈 카드만 수집(목록 /campaigns·상세는 로그인 필요). area·subject·desc·D-day·신청/모집"),
-    52: dict(method="ssr_html", endpoint="https://www.ringble.co.kr/category/{832,829,1048,834}?page={page}",
-             note="Next.js SSR 카드(.rn-k). 유형·채널·제목·제공내역·마감·신청/모집·포인트 포함. robots: /campaign 허용, /api·/search 금지"),
+    52: dict(method="ssr_html", endpoint="https://www.ringble.co.kr/category/{832,829,1048,834,1015}?page={page}",
+             note="Next.js SSR 카드(.rn-k). 유형·채널·제목·제공내역·마감·신청/모집·포인트 포함. 2026-12-23 인스타 카테고리(1015) 추가. robots: /campaign 허용, /api·/search 금지"),
     72: dict(method="ajax_json", endpoint="https://www.reviewwave.kr/campaign_list.php?json=list&orderby=cp_id&page={page}",
              note="공개 JSON 목록(20/page, last_page). cp_type·cp_point·cp_media_*·cp_order·cp_recruit·cp_day 포함"),
     78: dict(method="ajax_json", endpoint="https://assaview.co.kr/campaign_list.php?json=list&page={page}",
@@ -53,6 +53,14 @@ SUPPORTED = {
              note="공개 JSON 목록(최대 200/page). cp_type·cp_point·cp_media_*·신청/모집·D-day 포함"),
     104: dict(method="ajax_json", endpoint="https://reviewus.co.kr/review_campaign_list.php?json=list&page={page}",
              note="공개 JSON 목록(스크롤 AJAX와 동일 엔드포인트). cp_media_*·cp_point_cut·cp_order_cut/cp_recruit_cut·cp_day(D-Day N) 포함"),
+    7: dict(method="json_api", endpoint="https://popomon.com/api_p/campaign/fetch_getcampaignlist?bigRecruitType=Lvisiting|Pshipping&recruitType=visiting|shipping|reporting|buyReview&pageNum={offset} (12건씩)",
+            note="공개 목록 API(로그인 없음). robots.txt는 /campaign·/campaignDetail 페이지를 막지만 /api_p 목록 API는 허용 경로. 방문·배송·기자단·구매평 4종. C_provide_reward(포인트 원고료)·C_provision_price(제공가치)·CS_type(채널)·C_recruit_type(유형)·C_regi_end_date·C_volunteer_count/C_choice_count 포함"),
+    11: dict(method="ssr_html", endpoint="https://inlink.to/campaigns (Next.js RSC initialCampaigns, 첫 페이지 30건)",
+             note="SSR 첫 페이지 30건만 수집(robots.txt가 /api/를 막아 페이지네이션 API는 미사용). reward_per_person(포인트)·product_info·sns_platform·campaign_type/delivery_type·request_end_at·applicants_count/max_applicants 포함"),
+    34: dict(method="json_api", endpoint="https://ddok.it/api/campaigns?limit=100&cursor={nextCursor}",
+             note="똑똑체험단(똑똑마케팅) = 똑똑리워드(ddok.it). 공개 목록 API(커서 페이지네이션, 로그인 없음). 모집중(status=recruiting)만. 원고료=snapshotManuscriptFee(+추가원고료·영상구매·필수 추가채널), 최대 11만원. 제공내역·채널·유형·지역·신청/모집 포함"),
+    38: dict(method="json_api", endpoint="https://api2.stylec.co.kr:6439/v1/trial?order=default&page={page}&count=50&include_finish=false",
+             note="공개 목록 API(로그인 없음, 50건/page). tr_cashback_amt(캐시 C)·it_price·wr_type_label(페이백/구매평/제공형)·sns_type·ca_name·tr_enroll_cnt/tr_recruit_max·finday 포함. 비표준 포트(6439)라 GitHub Actions 러너에서 수집"),
 }
 
 SUPPLEMENTAL = [
@@ -100,9 +108,8 @@ MANUAL_NOTES = {
     1: ("login_required", "네이버 브랜드커넥트 — 네이버 로그인·브랜드/크리에이터 승인 필요"),
     2: ("spa", "Angular SPA. 로그인 없이 목록 일부 조회 가능하나 공개 API 미확인 — v2 후보"),
     3: ("spa", "AI 매칭 플랫폼 SPA — 로그인/프로필 필요"),
-    5: ("unknown", "인품사 — 공개 JSON(/campaign/search_list.json, 663건) 확인했으나 2026-12-22 기준 모집중 0건(최신 마감 12-14)이라 현재 수집 제외"),
+    5: ("unknown", "인품사 — 공개 JSON(/campaign/search_list.json, HTTP 201, 전체 663건) 확인. 2026-12-23 기준 모집중 0건(최근 마감 12-14)이고 원고료 필드 없음(pumPoint 0)이라 수집기 미추가"),
     6: ("spa", "껍데기 3KB — JS 렌더링"),
-    7: ("unknown", "SSR 34KB, 캠페인 링크 구조 미확인 — v2 후보"),
     8: ("spa", "숏폼 캠페인 사이트, SPA — v2 후보"),
     9: ("error", "SSL 오류(접속 불가)"),
     10: ("spa", "JS 렌더링 추정"),
@@ -127,7 +134,6 @@ MANUAL_NOTES = {
     35: ("unknown", "SSR 200KB — v2 후보"),
     36: ("spa", "SPA — v2 후보"),
     37: ("error", "응답 53바이트(빈 페이지)"),
-    38: ("spa_vue", "스타일씨 — Vue SPA. 공개 API api2.stylec.co.kr:6439/v1/trial 확인됐으나 비표준 포트(6439)라 이 환경에서 연결 거부 — 표준 포트/프록시 확인 필요"),
     39: ("blocked", "올리브영 403 봇 차단"),
     40: ("unknown", "SSR 92KB — v2 후보"),
     41: ("blocked", "HTTP 202 빈 응답(봇 확인) — 차단"),
@@ -193,7 +199,7 @@ def main():
     sites = json.load(open(os.path.join(BASE, "raw", "sites_from_blog.json"), encoding="utf-8"))
     probe = {p["num"]: p for p in json.load(open(os.path.join(BASE, "raw", "probe_results.json"), encoding="utf-8"))}
 
-    name_overrides = {46: "디너의여왕"}
+    name_overrides = {46: "디너의여왕", 34: "똑똑리워드"}
     out = []
     for s in sites:
         num = s["num"]
