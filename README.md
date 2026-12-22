@@ -1,7 +1,7 @@
 # 브레터 (Bletter) — 크리에이터를 위한 돈 되는 협업·체험단 레터 (정적 웹사이트 + PWA + 자동 수집기)
 
 리뷰티풀(Reviewtiful)과 같은 **협업·협찬 캠페인 통합검색 허브**입니다.
-국내 체험단·협업 사이트 10곳의 **모집 중 캠페인 2,032건**(2026-12-22 16:29 KST 기준)을 모아
+국내 체험단·협업 사이트 15곳의 **모집 중 캠페인 2,696건**(2026-12-22 17:51 KST 기준)을 모아
 키워드·채널·유형·지역·사이트로 검색하고 **원본 사이트로 바로 이동**할 수 있습니다.
 
 - 브랜드: **브레터 (Bletter)** — *크리에이터를 위한 돈 되는 협업·체험단 레터*. 버터 옐로(`#FFE875`/`#F7C948`)·크림(`#FFFDF2`)·에스프레소 차콜(`#221D1A`)의 모던 에디토리얼 테마 (`Pretendard Variable` + `Space Grotesk`). 로고는 **버터 타일 위에 놓인 지오메트릭 편지 봉투 + 옐로 왁스 씰 + 스파크** 커스텀 SVG(헤더 인라인·`icons/bletter-mark.svg`·`icons/bletter-icon.svg`·PWA 아이콘 공용)입니다.
@@ -79,11 +79,11 @@ review-aggregator/
 ├── index.html                 # 메인 페이지 (검색·필터·카드, PWA 메타·파비콘)
 ├── manifest.json              # PWA 매니페스트 (홈 화면 추가용)
 ├── icons/                     # 브레터 로고 SVG + PWA PNG 아이콘(192·512·maskable·apple-touch 180)
-├── style.css                  # 반응형 스타일 (PC 4열 / 모바일 2열)
+├── style.css                  # 반응형 스타일 (PC·태블릿 4열 / 모바일 3열)
 ├── app.js                     # 검색·필터·정렬·URL 동기화·광고 슬롯 (vanilla JS)
 ├── config.js                  # 사이트명·추천키워드·AdSense·스폰서 설정
 ├── data/campaigns.json        # ← 크롤러가 하루 4회(6시간마다) 갱신하는 통합 캠페인 데이터
-├── sites.json                 # 블로그 공지 171개 + 보강 10개 사이트 목록 & 수집 가능 메모
+├── sites.json                 # 블로그 공지 171개 + 보강 11개(위뷰 포함) 사이트 목록 & 수집 가능 메모
 ├── netlify.toml               # Netlify 배포(글꼴/캐시 헤더)
 ├── robots.txt
 ├── requirements.txt           # requests, lxml
@@ -102,37 +102,47 @@ review-aggregator/
 
 ---
 
-## 4. 수집 현황 (2026-12-22 16:29 실행 결과 · 2,032건)
+## 4. 수집 현황 (2026-12-22 17:51 실행 결과 · 2,696건)
 
 | 사이트 | key | 수집 방식 | 수집 건수 | 포인트/원고료 | 비고 |
 | --- | --- | --- | ---: | --- | --- |
-| 리뷰노트 | `reviewnote` | 공개 JSON API `/api/v2/campaigns?page=N&channel=…` | 371 | 0~150,000P | 채널 8종 순회, `status=SELECT`만 (전날 1,330건 → 당일 API 응답 감소) |
 | 디너의여왕 | `dinnerqueen` | SSR 목록 + `/taste/taste_list` (JSON 안 HTML) | 720 | ~50,000P | 지역·릴스/클립·신청/모집 포함 |
-| 아싸뷰 | `assaview` | 공개 JSON `campaign_list.php?json=list` | 445 | ~67,000P | `cp_is_open=true`만 |
+| 아싸뷰 | `assaview` | 공개 JSON `campaign_list.php?json=list` | 447 | ~153,800P | `cp_is_open=true`만 |
+| 태그바이 | `tagby` | 공개 JSON API 목록(`tagby.io/api/tagby/campaign/list/biz`, `X-Api-Version: v2`) + 상세(`/api/sync/campaign/info/public/`) | 422 | 현금 리워드 ~450,000P | 로그인 없음. 자체 캠페인만(외부 연동 `is_external` 제외), 상시 114건 포함 |
+| 리뷰노트 | `reviewnote` | 공개 JSON API `/api/v2/campaigns?page=N&channel=…` | 372 | 0~130,000P | 채널 8종 순회, `status=SELECT`만 |
 | 링블 | `ringble` | Next.js SSR 카테고리 4종(`832/829/1048/834`) | 270 | ~198,000P | 유형·채널·포인트·신청/모집 |
-| 브랜더진 | `brandazine` | SSR 목록 + 상세 95건 | 95 | ~2,000,000원 | 협업비·채널·마감일 |
-| 블로그랩 | `bloglab` | 공개 JSON `campaign_list.php?json=list` | 55 | ~50,000P | 상시모집 포함 |
-| 리뷰웨이브 | `reviewwave` | 공개 JSON `campaign_list.php?json=list` | 0 | 0P | 응답 0건(사이트 목록 변화, 오류 아님) |
-| 미블 | `mrblog` | 홈 카드만(목록·상세는 로그인 필요) | 29 | 미표기 | **부분 수집** |
+| 위뷰 (WE:U) | `weu` | SSR 카드 파싱(`weu.kr/ko-kr/campaignlist?page=N`, 누적 렌더링) | 139 | 0P (일부 +10,000P) | 방문형 추첨 위주, 원고료 기자단 2건 |
+| 브랜더진 | `brandazine` | SSR 목록 + 상세 | 105 | ~500,000원 | 협업비·채널·마감일 |
+| 블로그랩 | `bloglab` | 공개 JSON `campaign_list.php?json=list` | 56 | ~50,000P | 상시모집 포함 |
+| 위리뷰 | `wereview` | 공개 검색 API `POST wereview.fun/api/campaign/search` (`campaignStatus=APPLY`) | 40 | ~149,000원 | 릴스·숏폼 원고료 캠페인, 매장 주소 포함 |
+| 레뷰 | `revu` | 공개 기획전 API 5종(`api.weble.net/v1/campaigns/{deadline,high-selection,premier,trending,upcoming}`) | 36 | 레뷰 포인트 ~70,000P | 전체 목록 `/v1/campaigns`는 401(로그인) — 공개 5종만 |
 | 모두모여체험단 | `modootogether` | 공개 JSON `campaign_list.php?json=list` | 29 | ~18,650P | 모집중만 추림 |
-| 인포크딜(릴스타) | `inpock` | Next.js `__NEXT_DATA__` | 18 | 20~30만원 | 릴스 유료 캠페인 |
-| **합계** | | | **2,032** | | 8개 사이트 수집 + 리뷰웨이브 0건 |
+| 미블 | `mrblog` | 홈 카드만(목록·상세는 로그인 필요) | 29 | 미표기 | **부분 수집** |
+| 인포크딜(릴스타) | `inpock` | Next.js `__NEXT_DATA__` | 19 | 20~30만원 | 릴스 유료 캠페인 |
+| 리뷰어스 | `reviewus` | 공개 JSON `review_campaign_list.php?json=list&page=N` | 12 | 0P | 스크롤 AJAX와 동일 엔드포인트 |
+| 리뷰웨이브 | `reviewwave` | 공개 JSON `campaign_list.php?json=list` | 0 | 0P | 응답 0건(사이트 목록 변화, 오류 아님) |
+| **합계** | | | **2,696** | | 15개 사이트 수집 |
 
 - 마감 지난 캠페인은 크롤러·프론트 양쪽에서 자동 제외합니다.
-- 채널 분포: 릴스 910 · 블로그 806 · 인스타그램 242 · 클립 123 · 유튜브 32 · 틱톡 4 (화면 표기: 인스타 릴스 · 블로그 · 인스타 피드 · 네이버 클립 · 유튜브 · 틱톡)
-- 유형 분포: 방문형 1,579 · 배송형 326 · 구매평 72 · 기자단 47 · 기타 8
-- 지역 분포: 서울 458 · 재택 448 · 경기 323 · 부산 103 · 인천 85 · 대구 71 · 경남 69 · 충남 67 · …
+- 채널 분포: 릴스 1,101 · 블로그 1,095 · 인스타그램 303 · 클립 125 · 유튜브 63 · 틱톡 10 (화면 표기: 인스타 릴스 · 블로그 · 인스타 피드 · 네이버 클립 · 유튜브 · 틱톡)
+- 유형 분포: 방문형 1,871 · 배송형 484 · 구매평 161 · 기타 124 · 기자단 57
+- 지역 분포: 재택 686 · 서울 623 · 경기 399 · 부산 121 · 인천 95 · 충남 83 · 경남 83 · 대구 76 · 강원 67 · 전남 63 · 경북 60 · 충북 55 · 제주 40 · 대전 38 · 광주 33 · 전북 30 · 울산 21 · 전국 12 · 세종 10
 
 ### 수집하지 않은/못한 곳 (정직하게)
 
+- **오늘룩(`oneulook.com`)**: Next.js(앱 라우터) 웹은 브랜드 소개·지원 안내만 있고 크리에이터 캠페인 목록은 앱 전용 — 공개 목록 API 없음(HTML·JS 청크 확인, `api20.nmodelin.com`은 광고주 문의 `/business/contact`만 사용). 로그인 없이 수집 불가
+- **스타일씨(`stylec.co.kr`)**: 공개 API `https://api2.stylec.co.kr:6439/v1/trial` 확인됐으나 비표준 포트(6439)라 이 작업 환경에서 연결 거부 — 표준 포트/프록시 확인 후 추가 가능
+- **인품사(`inpumsa.co.kr`)**: 공개 JSON(`POST /campaign/search_list.json`, 663건) 조회는 되지만 2026-12-22 기준 모집 중 0건(최신 마감 12-14)이라 미추가
+- **레뷰 전체 목록**: `/v1/campaigns`는 401(로그인 필요) — 공개 기획전 API 5종만 수집
+- **태그바이 외부 연동 캠페인(`is_external=true`)**: 아싸뷰·포블로그 등 원 사이트와 중복이라 제외(태그바이 자체 캠페인만 수집)
 - **robots.txt 존중으로 제외**: 서울오빠(`Disallow: /`), 리뷰플레이스(`/pr` 금지), 체험뷰(`/campaign/` 금지)
 - **차단**: 무신사·포블로그(Cloudflare 403), 올리브영(403), 글로우픽(202 빈 응답), 슈퍼투데이(403), 시원뷰(Access blocked)
 - **해외 IP 타임아웃**: 강남맛집, 놀러와체험단, 오마이블로그, 리뷰의민족, 잠자리체험단 등
-- **SPA/API 조사 필요(v2 후보)**: 레뷰(`revu.net`, Angular), 레뷰 셀렉트(로그인/제안형), 스타일씨(Vue+`/api`), 오늘룩(Next.js+앱), 태그바이(Nuxt), 티블(Nuxt), 인품사, 캐스틱, 위리뷰, 똑똑체험단, 파우더룸 등
-- **로그인/앱 전용**: 네이버 브랜드커넥트, 슈퍼멤버스(블로거 앱), 레뷰 셀렉트, 화해 등
+- **SPA/API 조사 필요(차기 후보)**: 티블(Nuxt — 공개 API 미확인), 캐스틱, 리뷰메이커, 인플리, 시딩메이트 등
+- **로그인/앱 전용**: 네이버 브랜드커넥트, 슈퍼멤버스(블로거 앱), 레뷰 셀렉트, 화해, 오늘룩 등
 - **통합검색 메타 사이트(참고용, 크롤 대상 아님)**: 리뷰티풀(해외 IP 차단), 인플렉서, 모아뷰, 브리터
 
-자세한 181개 사이트별 상태·메모는 **`sites.json`** 참고 (`crawl.supported`, `crawl.method`, `crawl.note`).
+자세한 182개 사이트별 상태·메모는 **`sites.json`** 참고 (`crawl.supported`, `crawl.method`, `crawl.note`).
 
 ---
 
@@ -214,7 +224,7 @@ adsense: {
 
 ```bash
 pip install -r requirements.txt
-python3 scripts/crawl.py                          # 전체(10곳) → data/campaigns.json (약 30초)
+python3 scripts/crawl.py                          # 전체(15곳) → data/campaigns.json (약 90초)
 python3 scripts/crawl.py --only reviewnote,ringble
 python3 scripts/crawl.py --out data/campaigns.json --workers 5 --verbose
 python3 scripts/validate_data.py data/campaigns.json
@@ -297,11 +307,22 @@ python3 scripts/validate_data.py data/campaigns.json
 | 후속 반영 | README·스크린샷 커밋 push(crawl.yml push 배포)로 **17:23 크롤 데이터 2,103건**이 라이브에 반영됨(2026-12-22 17:46 확인, JS 오류 0건, 스크린샷 `screenshots/live-desktop-2103-2026-12-22.png`) |
 | 참고 | Pickle GitHub 앱 토큰엔 `workflows`·`pages`·관리 권한이 없어 저장소 생성·Pages 설정·워크플로 파일 작성은 🐻님이 웹에서 1회씩 수행 |
 
+### 2026-12-22 (5) 3~4열 그리드 + 태그바이·위뷰·위리뷰·리뷰어스·레뷰 추가 + 지역 추출 강화
+
+| 항목 | 결과 |
+| --- | --- |
+| 그리드 | PC·태블릿 **4열** 유지(1180px·980px 3열 브레이크포인트 제거) · 모바일(≤720px, 360~430px 포함) **3열** `repeat(3, minmax(0, 1fr))` — 380px 이하 1열 전환 제거. 모바일 카드는 썸네일 1:1·패딩 7px·제목 11.5px·배지 8.5px 등 컴팩트하게 다듬어 넘침 없음 |
+| 신규 수집기 | 태그바이(`tagby`, 422건) · 위뷰(`weu`, 139건) · 위리뷰(`wereview`, 40건) · 레뷰(`revu`, 36건) · 리뷰어스(`reviewus`, 12건) → 15개 소스 **2,696건** (`validate_data.py` VALID) |
+| 오늘룩 | 웹은 브랜드 소개·지원 안내만, 크리에이터 캠페인 목록은 앱 전용(공개 목록 API 없음) — 불가 사유로 기록 |
+| 추가 점검 | 스타일씨 — 공개 API(`api2.stylec.co.kr:6439/v1/trial`)가 비표준 포트(6439)라 환경에서 연결 거부 · 인품사 — 공개 JSON 663건 조회되나 모집 중 0건 |
+| 지역 추출 | `extract_regions()` — 괄호 안 시·도/시·군 표기 + 문장 전체에서 시·도·시군구·권역(강남·홍대·성수·해운대·송도 등) 추출. 단어 경계·오탐 가드 적용, 배송형은 제목 위주·없으면 `재택`. 방문형+인스타/릴스 캠페인 지역 보유율 **1,047/1,060건** |
+| 지역 표시 | `지역▾` 필터(서울 623·경기 399·부산 121·인천 95…)와 카드 하단 지역 태그(`서울 · 강남` 등 `district` 포함)에 반영 |
+
 ---
 
 ## 10. 남은 일 / 다음 단계
 
 1. ~~GitHub 연결·저장소 생성·push → 공개 배포~~ — **완료 (2026-12-22)**: https://han.yexna.kr/bletter/ (repo `yexnax/bletter`, GitHub Pages · Actions)
 2. (선택) 별도 도메인(예: `bletter.yexna.kr`)을 쓰려면 Pages 커스텀 도메인 또는 Netlify 연결 → AdSense 신청 · 상표는 반응 보고 제35류 셀프 출원 검토
-3. v2 크롤러 확장 우선순위: **레뷰 → 스타일씨 → 태그바이 → 오늘룩 → 티블 → 인품사 → 캐스틱** (모두 유료·인스타/릴스 캠페인 비중이 큼)
+3. v2 크롤러 확장 우선순위: **스타일씨**(비표준 포트 6439 확인 필요) → 티블 → 인품사(모집 재개 시) → 캐스틱 → 리뷰메이커 등 (모두 유료·인스타/릴스 캠페인 비중이 큼) — 태그바이·위뷰·위리뷰·리뷰어스·레뷰는 2026-12-22 추가 완료
 4. 인기 검색어(실제 검색 로그 집계), NEW 배지(첫 수집 24시간), 관심 캠페인 찜(로컬스토리지) 등 UX 고도화

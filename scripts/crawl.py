@@ -245,7 +245,7 @@ CITY_TO_SIDO = {
     "주안": "인천", "연수": "인천", "영종": "인천", "강화": "인천",
     # 부산
     "해운대": "부산", "서면": "부산", "광안리": "부산", "광안": "부산", "수영": "부산", "사상": "부산",
-    "기장": "부산", "동래": "부산", "연제": "부산", "부산진": "부산", "금정": "부산", "북구": "부산",
+    "기장": "부산", "동래": "부산", "연제": "부산", "부산진": "부산", "금정": "부산",
     "남포": "부산", "전포": "부산", "영도": "부산", "센텀": "부산",
     # 대구·대전·광주·울산·세종
     "달서": "대구", "수성": "대구", "동성로": "대구", "반월당": "대구", "동대구": "대구",
@@ -273,11 +273,13 @@ CITY_TO_SIDO = {
 RISKY_AREA_WORDS = {"이천", "양산", "안성", "여주", "구리", "사상", "동해", "공주", "부산", "대구",
                     "광주", "세종", "대전", "경기", "울산", "수영", "삼성", "교대", "신당", "상수",
                     "회기", "다산", "수지", "강화", "연수", "구월", "정선", "구미", "분당", "중문",
-                    "양주", "오산", "약수", "옥수", "금호"}
+                    "양주", "오산", "약수", "옥수", "금호", "수성", "유성", "기장", "영도", "시흥",
+                    "화성", "서면", "양양", "원주", "진주", "평창"}
 AREA_SUFFIXES = ("특별시", "광역시", "특별자치시", "특별자치도", "시", "군", "구", "동", "읍", "면",
                  "역", "점", "지점", "대로", "길", "입구")
 AREA_BRANCH_SUFFIXES = ("본점", "지점", "점", "역", "동", "구", "시", "읍", "면")
 AREA_BOUNDARY = set(" \t\n\r·/,.;:|])}~-+('\"")
+REAL_SIDO = {name for name, _ in SIDO_PATTERNS}
 
 
 def _area_match_ok(city, after, bracket=False):
@@ -288,12 +290,41 @@ def _area_match_ok(city, after, bracket=False):
     - 대괄호 안: 위 규칙을 좀 더 너그럽게 인정"""
     if after == "" or after[:1] in AREA_BOUNDARY:
         return bracket or city not in RISKY_AREA_WORDS
+    if city == "평창" and after.startswith("동"):
+        return False  # '평창동'은 서울 종로구 평창동
+    if city not in RISKY_AREA_WORDS and (after.startswith("에서") or after.startswith("에는")):
+        return True  # '성수에서', '홍대에는'
     if after.startswith(AREA_SUFFIXES):
         return True
     tok = re.split(r"[\s·/,.;:|()\[\]{}~+\-]", after, 1)[0]
     if len(tok) <= 6 and tok.endswith(AREA_BRANCH_SUFFIXES):
         return True
     return False
+
+
+def _is_hangul(ch):
+    return bool(ch) and "가" <= ch <= "힣"
+
+
+def _cities_in(piece, bracket=False, allowed_sidos=None):
+    """조각에서 시·군·구·권역명을 찾아 시·도 목록으로 반환.
+    - 지역명은 단어 경계에서 시작해야 한다('가수원점'의 '수원', '천안성성점'의 '안성' 오탐 방지)
+    - allowed_sidos 가 주어지면 그 시·도만 인정한다(이미 시·도가 명시된 텍스트에서 동명 지명 오탐 방지)"""
+    out = []
+    for city, sido in CITY_TO_SIDO.items():
+        if allowed_sidos is not None and sido not in allowed_sidos:
+            continue
+        idx = piece.find(city)
+        ok = False
+        while idx >= 0:
+            if idx == 0 or not _is_hangul(piece[idx - 1]):
+                if _area_match_ok(city, piece[idx + len(city):], bracket=bracket):
+                    ok = True
+            idx = piece.find(city, idx + len(city))
+        if ok and sido not in out:
+            out.append(sido)
+    return out
+
 
 SIDO_BAD_NEXT = {
     "부산": ("물",), "대구": ("경", "보", "간", "장", "치", "매", "도", "모", "분"),
@@ -325,20 +356,19 @@ def _regions_in_piece(b):
         out.append("전국")
     if "재택" in b or "비대면" in b or "택배" in b:
         out.append("재택")
+    # 종합 태그 '전남광주' (ringble 등) — 앞 글자에 막혀 광주가 빠지지 않게
+    if "전남광주" in b:
+        out.append("전남")
+        out.append("광주")
     for name, pat in SIDO_PATTERNS:
         if any(_sido_match_ok(b, m, name) for m in re.finditer(pat, b)):
             if name not in out:
                 out.append(name)
-    for city, sido in CITY_TO_SIDO.items():
-        idx = b.find(city)
-        ok = False
-        while idx >= 0:
-            after = b[idx + len(city):]
-            if _area_match_ok(city, after, bracket=True):
-                ok = True
-            idx = b.find(city, idx + len(city))
-        if ok and sido not in out:
-            out.append(sido)
+    # 시·도가 이미 있으면 시·군·구 이름은 보지 않는다('[서울시/성산동]'의 '성산'을 제주로 오탐 방지)
+    if not any(x in REAL_SIDO for x in out):
+        for sido in _cities_in(b, bracket=True):
+            if sido not in out:
+                out.append(sido)
     return out
 
 
@@ -364,33 +394,33 @@ def regions_from_loose_text(text):
     out = []
     if "전국" in text:
         out.append("전국")
+    sidos = []
     for name, pat in SIDO_PATTERNS:
         if any(_sido_match_ok(text, m, name) for m in re.finditer(pat, text)):
             if name not in out:
                 out.append(name)
-    for city, sido in CITY_TO_SIDO.items():
-        idx = text.find(city)
-        ok = False
-        while idx >= 0:
-            after = text[idx + len(city):]
-            if _area_match_ok(city, after):
-                ok = True
-            idx = text.find(city, idx + len(city))
-        if ok and sido not in out:
+            sidos.append(name)
+    for sido in _cities_in(text, bracket=False, allowed_sidos=set(sidos) if sidos else None):
+        if sido not in out:
             out.append(sido)
     return out
 
 
 def extract_regions(*texts):
     """제목·제공내역·설명 등 여러 텍스트에서 시·도 목록을 뽑는다.
-    1) [대괄호]·괄호 안 표기 우선  2) 문장 전체에서 경계 있는 지역명 보완."""
+    1) [대괄호]·괄호 안 표기 우선 (여기에 시·도가 있으면 그 텍스트의 문장 스캔은 생략 — 브랜드명 오탐 방지)
+    2) 괄호 안에 지역이 없을 때만 문장 전체에서 경계 있는 지역명 보완."""
     pieces = [str(t) for t in texts if t]
     out = []
     for t in pieces:
-        for r in regions_from_text(t):
+        br = regions_from_text(t)
+        for r in br:
             if r not in out:
                 out.append(r)
     for t in pieces:
+        br = regions_from_text(t)
+        if any(x in REAL_SIDO for x in br):
+            continue
         for r in regions_from_loose_text(t):
             if r not in out:
                 out.append(r)
