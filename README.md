@@ -60,7 +60,7 @@ python3 -m http.server 8765
   2. `python scripts/crawl.py --out data/campaigns.json --workers 5`
   3. `python scripts/validate_data.py data/campaigns.json` (실패 시 커밋 안 함)
   4. `data/campaigns.json` 변경 시 `chore: update campaigns YYYY-MM-DD HH:MM KST`로 커밋·push → 이어서 `deploy` job이 최신 `main`을 Pages에 배포
-- 참고: 초기에 만든 `.github/workflows/crawl.yml`은 `deploy` job 체크아웃 버그(직전 데이터 배포)가 있어 비활성화(disabled)했고 `bletter.yml`이 이를 대체합니다.
+- 참고: 초기에 만든 `.github/workflows/crawl.yml`은 `deploy` job이 이벤트 SHA로 체크아웃해 **직전 사이클 데이터를 배포하는 버그**가 있습니다. `bletter.yml`(체크아웃 `ref: main`)이 추가되면 `crawl.yml`은 비활성화(disabled)합니다. 그 전까지는 임시로 `crawl.yml`을 켜 두어 하루 4회 갱신(배포는 한 사이클 지연)이 돌아가게 합니다.
 
 ### D. 계정 연결 상태 (2026-12-22 기준)
 
@@ -294,6 +294,7 @@ python3 scripts/validate_data.py data/campaigns.json
 | 배포 방식 | Settings → Pages → Source `GitHub Actions` · `.github/workflows/bletter.yml` (crawl → commit → deploy, `deploy`는 `ref: main` 체크아웃) |
 | 라이브 검증 | 브레터 화면·**2,032건**(16:29 데이터) 로드 · JS 오류 0건 · `인스타 릴스` 910 / `+틱톡` 914 / `전체` 2,032 / 검색 `파우치` 4건 · 스크린샷 `screenshots/live-desktop-2026-12-22.png` |
 | 자동 크롤 1회 검증 | `workflow_dispatch` 실행 성공: 크롤→검증→`github-actions[bot]` 커밋 `chore: update campaigns 2026-12-22 17:23 KST` → **2,103건**(리뷰웨이브 63 복구·브랜더진 99·아싸뷰 447) |
+| 후속 반영 | README·스크린샷 커밋 push(crawl.yml push 배포)로 **17:23 크롤 데이터 2,103건**이 라이브에 반영됨(2026-12-22 17:46 확인, JS 오류 0건, 스크린샷 `screenshots/live-desktop-2103-2026-12-22.png`) |
 | 참고 | Pickle GitHub 앱 토큰엔 `workflows`·`pages`·관리 권한이 없어 저장소 생성·Pages 설정·워크플로 파일 작성은 🐻님이 웹에서 1회씩 수행 |
 
 ---
