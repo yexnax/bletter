@@ -1083,6 +1083,124 @@
     }
   }
 
+  /* --------------------------------------------------- about modal --- */
+  var aboutModal = null;
+  var aboutModalLastFocus = null;
+
+  function legacyCopyText(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "0";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function copyTextToClipboard(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(
+        function () { return true; },
+        function () { return legacyCopyText(text); }
+      );
+    }
+    return Promise.resolve(legacyCopyText(text));
+  }
+
+  function openAboutModal() {
+    if (!aboutModal || !aboutModal.hidden) return;
+    aboutModalLastFocus = document.activeElement;
+    aboutModal.hidden = false;
+    document.body.classList.add("modal-open");
+    var closeBtn = $("#aboutModalClose");
+    if (closeBtn && closeBtn.focus) closeBtn.focus();
+  }
+
+  function closeAboutModal() {
+    if (!aboutModal || aboutModal.hidden) return;
+    aboutModal.hidden = true;
+    document.body.classList.remove("modal-open");
+    if (aboutModalLastFocus && aboutModalLastFocus.focus) {
+      try { aboutModalLastFocus.focus(); } catch (e) { /* noop */ }
+    }
+    aboutModalLastFocus = null;
+  }
+
+  function initAboutModal() {
+    aboutModal = $("#aboutModal");
+    if (!aboutModal) return;
+
+    // 상단 '소개·안내' 및 푸터 '소개·협업 문의' 버튼에서 모달 열기
+    $$("[data-open-about]").forEach(function (btn) {
+      btn.addEventListener("click", function (e) {
+        e.preventDefault();
+        openAboutModal();
+      });
+    });
+
+    var closeBtn = $("#aboutModalClose");
+    if (closeBtn) closeBtn.addEventListener("click", closeAboutModal);
+
+    // 바깥 배경 클릭 시 닫기 (모달 카드 안쪽 클릭은 무시)
+    aboutModal.addEventListener("click", function (e) {
+      if (e.target === aboutModal) closeAboutModal();
+    });
+
+    // ESC 닫기 + 모달 내부 포커스 가두기
+    document.addEventListener("keydown", function (e) {
+      if (aboutModal.hidden) return;
+      if (e.key === "Escape" || e.key === "Esc") { closeAboutModal(); return; }
+      if (e.key === "Tab") {
+        var focusables = $$('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])', aboutModal);
+        if (!focusables.length) return;
+        var first = focusables[0], last = focusables[focusables.length - 1];
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === aboutModal)) {
+          e.preventDefault(); last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault(); first.focus();
+        }
+      }
+    });
+
+    // 주소 복사 버튼: 클립보드 복사 + "복사됨!" 피드백 (실패 시 fallback)
+    var copyBtn = $("#copyEmailBtn");
+    var copyStatus = $("#copyEmailStatus");
+    if (copyBtn) {
+      var originalLabel = copyBtn.textContent;
+      var resetTimer = null;
+      copyBtn.addEventListener("click", function () {
+        var email = copyBtn.dataset.copyEmail || "";
+        if (!email) return;
+        copyTextToClipboard(email).then(function (ok) {
+          if (resetTimer) clearTimeout(resetTimer);
+          if (ok) {
+            copyBtn.textContent = "복사됨!";
+            copyBtn.classList.add("is-copied");
+            if (copyStatus) copyStatus.textContent = email + " 주소가 클립보드에 복사되었습니다.";
+          } else {
+            copyBtn.textContent = originalLabel;
+            copyBtn.classList.remove("is-copied");
+            if (copyStatus) copyStatus.textContent = "자동 복사가 되지 않았어요. " + email + " 를 직접 선택해 복사해 주세요.";
+          }
+          resetTimer = setTimeout(function () {
+            copyBtn.textContent = originalLabel;
+            copyBtn.classList.remove("is-copied");
+            if (copyStatus) copyStatus.textContent = "";
+          }, 2200);
+        });
+      });
+    }
+
+    // 기존 링크(#about)로 들어온 경우 바로 모달을 열어 준다.
+    if (location.hash === "#about") openAboutModal();
+  }
+
   /* ------------------------------------------------------------- init */
   function init() {
     applyConfig();
@@ -1090,6 +1208,7 @@
     // 광고 설정이 켜져 있을 때만 광고 슬롯을 화면에 노출한다.
     document.documentElement.classList.toggle("ads-on", adsActive());
     bindEvents();
+    initAboutModal();
     // 정적 광고 슬롯(상단·사이드바) 채우기 — 설정 전이면 숨김
     $$(".ad-slot[data-ad]").forEach(function (el) { fillAdSlot(el); });
     loadData();
