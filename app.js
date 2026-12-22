@@ -662,10 +662,11 @@
 
   function updateSummary() {
     var el = $("#resultSummary");
+    if (!el) return;
     var total = scopeBase().length;
-    var html = '총 <strong>' + fmt(FILTERED.length) + "</strong>건";
-    if (state.q) html += ' · 검색어 <span class="q">“' + escapeHtml(state.q) + '”</span>';
-    if (total !== FILTERED.length) html += ' <span class="result-of">/ 전체 ' + fmt(total) + "건</span>";
+    var html = '캠페인 <strong class="rs-num">' + fmt(FILTERED.length) + "</strong>";
+    if (state.q) html += ' <span class="rs-q">· “' + escapeHtml(state.q) + '”</span>';
+    if (total !== FILTERED.length) html += ' <span class="result-of">/ 전체 ' + fmt(total) + "</span>";
     el.innerHTML = html;
   }
 
@@ -679,7 +680,7 @@
       wrap.appendChild(chip);
     }
     if (state.q) add('검색어 "' + state.q + '"', "q", "");
-    if (state.paidOnly) add("원고료 확정만", "paidOnly", "1");
+    if (state.paidOnly) add("수익 확정만", "paidOnly", "1");
     state.channels.forEach(function (v) { add("채널: " + channelLabel(v), "channels", v); });
     state.categories.forEach(function (v) { add("카테고리: " + v, "categories", v); });
     state.types.forEach(function (v) { add("유형: " + v, "types", v); });
@@ -698,6 +699,14 @@
     });
     var reset = $("#resetFilters");
     if (reset) reset.hidden = (n === 0 && !state.q);
+    // 모바일 검색창 우측 필터 토글 아이콘의 활성 개수 배지 (카테고리·유형·지역·사이트)
+    var toolCount = state.categories.size + state.types.size + state.regions.size + state.sources.size;
+    var tgl = $("#filterToggle");
+    if (tgl) {
+      var badge = $("#filterToggleCount");
+      if (badge) { badge.textContent = String(toolCount); badge.hidden = toolCount === 0; }
+      tgl.classList.toggle("has-filters", toolCount > 0);
+    }
   }
 
   // 카드 상단에 절제된 브랜드명을 보여 주기 위한 추출 (데이터에 brand 필드가 없어 제목에서 유추)
@@ -743,6 +752,7 @@
     }
     fb.textContent = (item.site || "브레터").slice(0, 2);
 
+    // 좌측 하단: D-5 / 오늘 마감 / 상시 (화이트 반투명 칩)
     var dd = ddayInfo(item);
     var ddEl = $(".thumb-dday", thumb);
     if (dd) {
@@ -750,102 +760,82 @@
       if (dd.cls) ddEl.classList.add(dd.cls);
     } else { ddEl.style.display = "none"; }
 
-    var siteEl = $(".thumb-site", thumb);
-    if (siteEl) siteEl.textContent = item.site || "";
+    // 우측 하단: 돈(원고료·포인트 구분 없이)은 모두 ₩ 금액 하나로 통일 — 가치/금액 없음은 제공형으로 구분
+    var rewardEl = $(".thumb-reward", thumb);
+    var rw = item.reward || 0;
+    var unit = rewardUnitOf(item);
+    var isMoney = rw > 0 && (unit === "원" || unit === "P");
+    var rk = item.rewardKind || "";
+    if (isMoney) {
+      rewardEl.textContent = "₩" + fmt(rw);
+      rewardEl.classList.add("is-money");
+      rewardEl.title = "수익 ₩" + fmt(rw);
+    } else if (rk === "원고료 제안 가능") {
+      rewardEl.textContent = "제안 가능";
+      rewardEl.classList.add("thumb-source");
+    } else {
+      rewardEl.textContent = "제공형";
+      rewardEl.classList.add("thumb-source");
+    }
 
     var brandEl = $(".card-brand", node);
     var brand = brandOf(item);
     if (brand && brand === String(item.title || "").trim()) brand = "";
-    if (brand) { brandEl.textContent = brand; } else { brandEl.style.display = "none"; }
+    if (!brand) brand = item.site || "브레터";
+    brandEl.textContent = brand;
+    brandEl.title = brand;
+
+    var channelEl = $(".card-channel", node);
+    var chLabels = (item.channels || []).map(channelLabel);
+    var chText = chLabels.slice(0, 2).join(" · ");
+    if (chText) { channelEl.textContent = chText; channelEl.title = chLabels.join(" · "); }
+    else if (item.site) { channelEl.textContent = item.site; }
+    else { channelEl.style.display = "none"; }
 
     var titleA = $(".card-title a", node);
     titleA.textContent = item.title;
     titleA.href = item.url;
     titleA.setAttribute("title", item.titleOriginal ? (item.title + " / " + item.titleOriginal) : item.title);
 
-    var origEl = $(".card-orig", node);
-    if (origEl) {
-      if (item.titleOriginal && item.titleOriginal !== item.title) {
-        origEl.textContent = item.titleOriginal;
-        origEl.hidden = false;
-        origEl.title = item.titleOriginal;
-      } else {
-        origEl.hidden = true;
-      }
-    }
-
-    var offerEl = $(".card-offer", node);
-    var offerText = (item.offer || "").trim();
-    var dupOffer = !offerText || offerText === item.title || item.title.indexOf(offerText) !== -1 || offerText === brand;
-    if (!dupOffer) { offerEl.textContent = offerText; } else { offerEl.style.display = "none"; }
-
-    // 돈의 의미를 분리해 표기: 원고료(현금 원) · 포인트(P) · 제공내역 가치 · 제공형
-    var rk = item.rewardKind;
-    var showRk = rk && (rk !== "제공형" || (item.channels || []).indexOf("샤오홍슈") !== -1 || item.lang === "en");
-    var rewardEl = $(".card-reward", node);
-    var rw = item.reward || 0;
-    var unit = rewardUnitOf(item);
-    if (rw > 0 && unit === "원") {
-      rewardEl.classList.add("rw-cash");
-      rewardEl.innerHTML = '<span class="rw-label">원고료</span><span class="rw-amount">' + escapeHtml(fmtWon(rw)) + "</span>";
-    } else if (rw > 0 && unit === "P") {
-      rewardEl.classList.add("rw-point");
-      rewardEl.innerHTML = '<span class="rw-label">포인트</span><span class="rw-amount">' + escapeHtml(fmtPoint(rw)) + "</span>";
-    } else if (rw > 0 && unit === "가치") {
-      rewardEl.classList.add("rw-value");
-      rewardEl.innerHTML = '<span class="rw-label">제공</span><span class="rw-amount">' + escapeHtml(fmtWon(rw)) + " 상당</span>";
-    } else if (rk === "제공형" && !showRk) {
-      rewardEl.classList.add("rw-gift");
-      rewardEl.textContent = "제공형";
-    } else {
-      rewardEl.style.display = "none";
-    }
-
-    var ratioEl = $(".card-ratio", node);
-    var ratio = ratioOf(item);
-    if (ratioEl) {
-      if (ratio != null) {
-        ratioEl.hidden = false;
-        ratioEl.classList.toggle("is-low", ratio <= 3);
-        ratioEl.innerHTML = '경쟁률 <b>' + escapeHtml(fmtRatio(ratio)) + ":1</b>";
-        ratioEl.title = "신청 " + fmt(item.applicants) + " / 모집 " + fmt(item.recruit) + " 기준";
-      } else {
-        ratioEl.hidden = true;
-      }
-    }
-
+    // 3줄: 모집 15명 · 신청 184명
     var statEl = $(".card-stat", node);
     var statParts = [];
-    if (item.applicants != null) statParts.push("신청 <b>" + fmt(item.applicants) + "</b>");
-    if (item.recruit != null) statParts.push("모집 <b>" + fmt(item.recruit) + "</b>");
-    if (statParts.length) statEl.innerHTML = statParts.join(" · "); else statEl.style.display = "none";
+    if (item.recruit != null) statParts.push("모집 " + fmt(item.recruit) + "명");
+    if (item.applicants != null) statParts.push("신청 " + fmt(item.applicants) + "명");
+    if (statParts.length) { statEl.textContent = statParts.join(" · "); }
+    else { statEl.style.display = "none"; }
 
-    var tagsWrap = $(".card-tags", node);
-    (item.channels || []).slice(0, 2).forEach(function (ch) {
-      var s = document.createElement("span");
-      s.className = "ch-tag " + (CHANNEL_CLASS[ch] || "");
-      s.textContent = channelLabel(ch);
-      tagsWrap.appendChild(s);
-    });
-    (item.types || []).slice(0, 1).forEach(function (t) {
-      var s = document.createElement("span");
-      s.className = "type-tag";
-      s.textContent = t;
-      tagsWrap.appendChild(s);
-    });
-    if (showRk) {
-      var rks = document.createElement("span");
-      rks.className = "rk-tag " + (REWARD_KIND_CLASS[rk] || "");
-      rks.textContent = rk;
-      tagsWrap.appendChild(rks);
+    // 4줄(데스크톱): 수익은 ₩ 금액 하나로 · 제공형은 '제공형' 태그 + 지원하기 테두리 버튼
+    var noteEl = $(".card-reward-note", node);
+    if (isMoney) {
+      var tagMoney = document.createElement("span");
+      tagMoney.className = "rk-tag rk-paid";
+      tagMoney.textContent = "수익 확정";
+      var amtEl = document.createElement("span");
+      amtEl.className = "card-amount";
+      amtEl.textContent = "₩" + fmt(rw);
+      noteEl.appendChild(tagMoney);
+      noteEl.appendChild(amtEl);
+    } else if (rk === "원고료 제안 가능") {
+      var tagOffer = document.createElement("span");
+      tagOffer.className = "rk-tag rk-offer";
+      tagOffer.textContent = "제안 가능";
+      noteEl.appendChild(tagOffer);
+    } else {
+      var tagGift = document.createElement("span");
+      tagGift.className = "rk-tag rk-gift";
+      tagGift.textContent = "제공형";
+      noteEl.appendChild(tagGift);
     }
-    if (!tagsWrap.children.length) tagsWrap.style.display = "none";
+    if (item.offer) noteEl.title = item.offer;
 
-    var regEl = $(".card-region", node);
-    var regs = (item.regions || []).slice();
-    if (item.district && regs.indexOf("재택") === -1) regs.push(item.district);
-    regEl.textContent = regs.join(" · ");
-    if (!regs.length) regEl.style.display = "none";
+    var applyEl = $(".card-apply", node);
+    if (item.url) {
+      applyEl.href = item.url;
+      applyEl.setAttribute("aria-label", item.title + " 원본 사이트에서 지원하기");
+    } else {
+      applyEl.style.display = "none";
+    }
 
     return node;
   }
@@ -980,6 +970,17 @@
       state.q = searchInput.value.trim();
       apply({ scrollToResults: true });
     });
+
+    // 모바일 검색창 우측 필터 토글 (카테고리·유형·지역·사이트 드롭다운 묶음 열기/닫기)
+    var filterToggle = $("#filterToggle");
+    var filterBar = $("#filterBar");
+    if (filterToggle && filterBar) {
+      filterToggle.addEventListener("click", function () {
+        var open = filterBar.classList.toggle("is-open");
+        filterToggle.setAttribute("aria-expanded", open ? "true" : "false");
+        filterToggle.setAttribute("aria-label", open ? "필터 닫기" : "필터 열기");
+      });
+    }
 
     var quickKeywords = $("#quickKeywords");
     if (quickKeywords) {
