@@ -617,7 +617,7 @@
       if (ra !== rb) return ra - rb;
       return cmpDeadline(a, b);
     },
-    // 높은 원고료순 — 원고료("원")·포인트("P")를 같은 돈으로 합쳐 큰 순. 제공내역 가치·제공형은 맨 뒤로
+    // 수익 높은순 — 원고료("원")·포인트("P")를 같은 돈으로 합쳐 큰 순. 제공내역 가치·제공형은 맨 뒤로
     cash: function (a, b) {
       var ra = moneyReward(a), rb = moneyReward(b);
       if (ra !== rb) return rb - ra;
