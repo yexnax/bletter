@@ -4,7 +4,7 @@
 국내 체험단·협업 사이트 15곳의 **모집 중 캠페인 2,696건**(2026-12-22 17:51 KST 기준)을 모아
 키워드·채널·유형·지역·사이트로 검색하고 **원본 사이트로 바로 이동**할 수 있습니다.
 
-- 브랜드: **브레터 (Bletter)** — *크리에이터를 위한 돈 되는 협업·체험단 레터*. 버터 옐로(`#FFE875`/`#F7C948`)·크림(`#FFFDF2`)·에스프레소 차콜(`#221D1A`)의 모던 에디토리얼 테마 (`Pretendard Variable` + `Space Grotesk`). 로고는 **버터 타일 위에 놓인 지오메트릭 편지 봉투 + 옐로 왁스 씰 + 스파크** 커스텀 SVG(헤더 인라인·`icons/bletter-mark.svg`·`icons/bletter-icon.svg`·PWA 아이콘 공용)입니다.
+- 브랜드: **브레터 (Bletter)** — *크리에이터를 위한 돈 되는 협업·체험단 레터*. 버터 옐로(`#FFE875`/`#F7C948`)·크림(`#FFFDF2`)·에스프레소 차콜(`#221D1A`)의 모던 에디토리얼 테마 (`Pretendard Variable` + `Space Grotesk`). 로고는 **버터 옐로 투톤 봉투 + 딥 에스프레소 브라운(`#3B2417`) 아웃라인·`B` 문자**(v4 에스프레소) — 헤더 `icons/bletter-mark.png`(투명 크롭)·`icons/bletter-mark.svg`·`icons/bletter-icon.svg`, 파비콘·PWA 아이콘 `icons/favicon-16/32/48.png`·`favicon.png`·`icon-192/512.png`·`icon-maskable-512.png`·`apple-touch-icon.png`, 공유 이미지 `icons/og-bletter.png`(1200×630).
 - **PWA 세팅**: `manifest.json`(standalone, 테마 `#FFE875`) + `icons/icon-192.png`·`icon-512.png`·`icon-maskable-512.png`·`apple-touch-icon.png` + 홈 화면 추가 메타태그. 휴대폰에서 사이트를 열고 **홈 화면에 추가**하면 스토어 앱 비용 0원으로 앱처럼 실행됩니다.
 - 사이트 이름·태그라인은 `config.js`의 `siteName` / `tagline`(및 `index.html`의 `<title>`·OG 메타)에서 바꿉니다.
 
@@ -78,7 +78,7 @@ python3 -m http.server 8765
 review-aggregator/
 ├── index.html                 # 메인 페이지 (검색·필터·카드, PWA 메타·파비콘)
 ├── manifest.json              # PWA 매니페스트 (홈 화면 추가용)
-├── icons/                     # 브레터 로고 SVG + PWA PNG 아이콘(192·512·maskable·apple-touch 180)
+├── icons/                     # 브레터 v4 로고(마크 PNG·SVG 래퍼) + 파비콘(16/32/48/64) + PWA PNG 아이콘(192·512·maskable·apple-touch 180) + OG 1200×630
 ├── style.css                  # 반응형 스타일 (PC·태블릿 4열 / 모바일 3열)
 ├── app.js                     # 검색·필터·정렬·URL 동기화·광고 슬롯 (vanilla JS)
 ├── config.js                  # 사이트명·추천키워드·AdSense·스폰서 설정
@@ -347,6 +347,17 @@ python3 scripts/validate_data.py data/campaigns.json
 | 필터 숫자 | facet counts 실시간 재계산 — 자기 그룹 선택만 빼고 현재 조건 반영(0건 칩 흐림) |
 | 신뢰 정보 | 푸터 `광고·제휴·문의: ye@yexna.kr`, `데이터 기준: … · N시간 M분 전 · 하루 4회 자동 갱신`(30초마다 갱신) |
 | 모바일 | ≤640px 카드 **2열**, 필터 바 채널 줄 가로 스크롤＋도구 줄 1줄로 슬림화 |
+
+### 2026-12-22 (8) v4 에스프레소 브라운 로고 · 파비콘 · PWA 아이콘 · OG 이미지
+
+| 항목 | 결과 |
+| --- | --- |
+| 로고 원본 | `downloads/bletter-v4-espresso.png` — 버터 옐로 투톤 봉투(`#FFE575`/`#FBF0D0`) + 딥 에스프레소 브라운(`#3B2417`) 아웃라인·`B` |
+| 헤더 | `.brand-mark` 인라인 SVG → `icons/bletter-mark.png`(바깥 크림 배경 투명 제거·정사각 크롭, 360×249)로 교체. 데스크톱 46×32px·모바일 40×28px, `object-fit: contain` + 은은한 drop-shadow |
+| 파비콘 | `icons/favicon-16.png`·`favicon-32.png`·`favicon-48.png`·`favicon.png`(64) 신규 — 배경 `#FFF8E1` 정사각, 봉투 86% 크기. `bletter-icon.svg`·`bletter-mark.svg`·`icon-maskable.svg`는 새 로고 PNG를 감싼 SVG 래퍼로 교체 |
+| PWA 아이콘 | `icon-192.png`·`icon-512.png`(봉투 80%)·`icon-maskable-512.png`(안전영역 80% 원 안에 들어오도록 62%)·`apple-touch-icon.png`(180) 모두 새 로고로 재생성 |
+| 공유 이미지 | `icons/og-bletter.png` 1200×630 신규(크림·버터 라디얼 배경, 왼쪽 로고 타일 + `Bletter`·`브레터`·태그라인·`bletter.kr` pill) → `og:image`·`og:image:width/height/alt`·`twitter:card` 연결 |
+| 유지 | `CNAME`, `canonical`/`og:url`, `crawl.yml`, `contactEmail`, `rewardUnit`·경쟁률·필터 재계산·모바일 2열 변경 없음 |
 
 ---
 
