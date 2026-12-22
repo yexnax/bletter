@@ -6,13 +6,67 @@ window.SITE_CONFIG = {
   siteNameEn: "Bletter",
   tagline: "크리에이터를 위한 협업·콜라보 레터",
   headerTagline: "크리에이터 협업·콜라보 레터",
-  description: "리뷰노트·링블·디너의여왕·아싸뷰·브랜더진·인포크딜 등 국내 크리에이터·인플루언서 협업·협찬 캠페인을 한 번에 검색하는 무료 레터",
+  description: "리뷰노트·링블·디너의여왕·아싸뷰·브랜더진·인포크딜 등 국내 크리에이터·인플루언서 협업·협찬 캠페인과 샤오홍슈·글로벌 협업 캠페인을 한 번에 검색하는 무료 레터",
   contactEmail: "",              // 문의·광고 제휴 이메일 (비워 두면 문의 문구 숨김)
   dataUrl: "./data/campaigns.json",
 
   // 검색창 아래 추천 키워드 — 비워 두면 .quick-row 영역 자체가 숨겨진다.
   // 나중에 실제 캠페인이 있는 키워드를 넣으면 검색창 아래에 바로 노출된다.
   popularKeywords: [],
+
+  // ── 글로벌 협업 탭: 로그인·가입 후 확인하는 협업 플랫폼 바로가기 카드 ──
+  //   자동 수집 대상이 아니라 '로그인 필요 · 바로가기' 안내용입니다.
+  //   rewardKind: "원고료 확정" | "원고료 제안 가능" | "제공형"
+  globalShortcuts: [
+    {
+      name: "샤오홍슈 蒲公英 (PGY) 공식",
+      channel: "샤오홍슈",
+      rewardKind: "원고료 확정",
+      note: "중국 위안화(CNY) 원고료 · 플랫폼 공식 협업",
+      eligibility: "전문호 · 실명인증 · 샤오홍슈 팔로워 1,000+ (현재 499명)",
+      url: "https://pgy.xiaohongshu.com/"
+    },
+    {
+      name: "브랜드넥서스 BRANDNEXUS",
+      channel: "샤오홍슈",
+      rewardKind: "원고료 제안 가능",
+      note: "제품·서비스 제공 + 콘텐츠 제작비를 직접 제안",
+      eligibility: "국적·거주지 무관 · 샤오홍슈 크리에이터 · 가입 승인 후 캠페인 열람",
+      url: "https://brandnexus.co.kr/creator"
+    },
+    {
+      name: "엔라이브 N-LIVE",
+      channel: "샤오홍슈",
+      rewardKind: "원고료 제안 가능",
+      note: "K-뷰티·패션·푸드 무상 제공 + 콘텐츠 제작비 개별 책정",
+      eligibility: "한국 거주 · 국내 배송 가능 · 팔로워 규모 무관",
+      url: "https://www.n-live.co.kr/campaign/"
+    },
+    {
+      name: "비라운드 BROUND (BEAUS)",
+      channel: "샤오홍슈 · 더우인",
+      rewardKind: "원고료 제안 가능",
+      note: "원고료·협찬·수수료 조건을 사전 서면 안내",
+      eligibility: "중화권 뷰티 크리에이터 · 위챗 ID 또는 메일로 신청",
+      url: "https://bround.co.kr/apply/"
+    },
+    {
+      name: "마크원더스 Mark Wonders",
+      channel: "샤오홍슈",
+      rewardKind: "원고료 제안 가능",
+      note: "샤오홍슈 전문 매니지먼트 · 광고 계약 대행·정산",
+      eligibility: "한국 크리에이터 모집 · 문의·섭외",
+      url: "https://markwonders.io/"
+    },
+    {
+      name: "MICROWAVE",
+      channel: "샤오홍슈 · 인스타 · 틱톡 · 유튜브 · X",
+      rewardKind: "제공형",
+      note: "승인 후 브랜드명·조건 공개",
+      eligibility: "한국어 크리에이터 · 1개 채널 1,000+ · 최근 3개월 3게시물",
+      url: "https://microwave.ai.kr/creators/ko/"
+    }
+  ],
 
   // ── Google AdSense ──────────────────────────────────────────────
   // 승인 후 client(예: "ca-pub-1234567890123456")와 슬롯 ID(data-ad-slot 숫자)를 넣고 enabled: true

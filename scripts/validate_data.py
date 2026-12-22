@@ -13,12 +13,16 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
-VALID_CHANNELS = {"블로그", "인스타그램", "릴스", "유튜브", "틱톡", "클립"}
+VALID_CHANNELS = {"블로그", "인스타그램", "릴스", "유튜브", "틱톡", "클립", "구매평", "샤오홍슈"}
 VALID_TYPES = {"방문형", "배송형", "기자단", "구매평", "기타"}
+VALID_CATEGORIES = {"뷰티", "패션", "맛집·카페", "헤어·뷰티샵", "숙박·여행", "건강·운동", "라이프·가전", "기타"}
+VALID_REWARD_KINDS = {"원고료 확정", "원고료 제안 가능", "제공형"}
+VALID_LANGS = {"ko", "en"}
 VALID_REGIONS = {"서울", "경기", "인천", "부산", "대구", "대전", "광주", "울산", "세종",
                  "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주", "재택", "전국"}
 REQUIRED = ["id", "source", "site", "title", "url", "channels", "types", "regions",
-            "reward", "rewardText", "offer", "applicants", "recruit", "deadline", "alwaysOpen", "firstSeen"]
+            "reward", "rewardText", "offer", "applicants", "recruit", "deadline", "alwaysOpen", "firstSeen",
+            "category", "rewardKind", "lang"]
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -38,6 +42,7 @@ def main():
     ids = set()
     src_count = Counter()
     ch, ty, rg = Counter(), Counter(), Counter()
+    cat = Counter()
     missing_deadline = 0
 
     for i, it in enumerate(items):
@@ -63,6 +68,14 @@ def main():
         for r in it.get("regions") or []:
             if r not in VALID_REGIONS:
                 errors.append(f"{tag}: invalid region {r}")
+        if it.get("category") not in VALID_CATEGORIES:
+            errors.append(f"{tag}: invalid category {it.get('category')!r}")
+        elif it.get("category"):
+            cat[it["category"]] += 1
+        if it.get("rewardKind") not in VALID_REWARD_KINDS:
+            errors.append(f"{tag}: invalid rewardKind {it.get('rewardKind')!r}")
+        if it.get("lang") not in VALID_LANGS:
+            errors.append(f"{tag}: invalid lang {it.get('lang')!r}")
         dl = it.get("deadline")
         if dl is not None:
             if not DATE_RE.match(str(dl)):
@@ -103,6 +116,7 @@ def main():
     print("\nchannels:", dict(ch.most_common()))
     print("types:   ", dict(ty.most_common()))
     print("regions: ", dict(rg.most_common()))
+    print("category:", dict(cat.most_common()))
     print(f"\nitems without deadline (상시/미상): {missing_deadline}")
     print(f"distinct ids: {len(ids)}")
     if warnings:

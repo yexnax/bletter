@@ -18,6 +18,7 @@ data/campaigns.json 하나로 정규화합니다.
 from __future__ import annotations
 
 import argparse
+import html as HTML
 import json
 import os
 import re
@@ -47,8 +48,10 @@ TODAY = datetime.now(KST).date()
 # canonical values ---------------------------------------------------------
 # 채널 값은 데이터에 그대로 저장하고, 화면 표기는 app.js의 CHANNEL_LABEL에서 매핑한다.
 #   인스타그램 → "인스타 피드", 릴스 → "인스타 릴스", 클립 → "네이버 클립" (틱톡·블로그·유튜브는 그대로)
-CHANNEL_ORDER = ["블로그", "인스타그램", "릴스", "유튜브", "틱톡", "클립", "구매평"]
+CHANNEL_ORDER = ["블로그", "인스타그램", "릴스", "유튜브", "틱톡", "클립", "구매평", "샤오홍슈"]
 TYPE_ORDER = ["방문형", "배송형", "기자단", "구매평", "기타"]
+CATEGORY_ORDER = ["뷰티", "패션", "맛집·카페", "헤어·뷰티샵", "숙박·여행", "건강·운동", "라이프·가전", "기타"]
+REWARD_KINDS = ["원고료 확정", "원고료 제안 가능", "제공형"]
 REGION_ORDER = ["서울", "경기", "인천", "부산", "대구", "대전", "광주", "울산", "세종",
                 "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주", "재택", "전국"]
 
@@ -469,6 +472,8 @@ def channel_from_media_text(text):
     mapping = [
         ("인스타", "인스타그램"), ("릴스", "릴스"), ("블로그", "블로그"),
         ("유튜브", "유튜브"), ("쇼츠", "유튜브"), ("틱톡", "틱톡"), ("클립", "클립"),
+        ("샤오홍", "샤오홍슈"), ("샤오홍슈", "샤오홍슈"), ("小紅書", "샤오홍슈"), ("小红书", "샤오홍슈"),
+        ("xiaohongshu", "샤오홍슈"), ("xhs", "샤오홍슈"),
     ]
     for key, val in mapping:
         if key in t and val not in out:
@@ -506,6 +511,104 @@ def map_generic_type(t):
     return []
 
 
+# ------------------------------------------------------ category (카테고리) ----
+# 제목·제공내역(+원본 사이트의 카테고리 힌트) 키워드만으로 1개 카테고리를 정한다. 외부 API·AI 호출 없음.
+CATEGORY_RULES = {
+    "헤어·뷰티샵": [
+        "헤어", "미용실", "살롱", "펌", "염색", "탈색", "두피", "헤드스파", "왁싱", "네일", "젤네일",
+        "속눈썹", "눈썹", "브로우", "반영구", "문신", "헤어라인", "가르마", "바버", "이발", "매직",
+        "볼륨펌", "커트", "레이어드컷", "드라이", "클리닉", "스타일링", "hair", "salon", "perm", "dye",
+        "brow", "lash", "nail", "waxing", "scalp",
+    ],
+    "맛집·카페": [
+        "맛집", "식당", "카페", "디저트", "베이커리", "빵", "커피", "음료", "와인", "주점", "술집", "칵테일",
+        "레스토랑", "외식", "음식", "메뉴", "식사", "삼겹", "육회", "초밥", "스시", "파스타", "피자", "치킨",
+        "국밥", "분식", "떡볶이", "마라탕", "한식", "중식", "일식", "양식", "브런치", "케이크", "마카롱",
+        "도넛", "아이스크림", "젤라또", "호떡", "과자", "정육", "횟집", "해산물", "스테이크", "버거",
+        "샌드위치", "다이닝", "찻집", "호프", "이자카야", "포차", "뷔페", "밥집", "국수", "라멘", "만두",
+        "고기", "족발", "보쌈", "닭한마리", "곱창", "대창", "주막", "선술집", "비스트로", "식권",
+        "식사권", "금액권", "떡", "강정", "대게", "해물", "전골", "칼국수", "게장", "목살", "겹살", "등심",
+        "샐러드", "채소", "식품", "반찬", "김치", "건어물", "멸치", "재래김", "cafe", "café", "coffee",
+        "dessert", "restaurant", "dining", "bakery", "brunch", "bar", "pub",
+    ],
+    "숙박·여행": [
+        "호텔", "리조트", "숙박", "펜션", "모텔", "풀빌라", "글램핑", "캠핑", "여행", "투어", "항공", "항공권",
+        "패키지", "레저", "스키", "서핑", "테마파크", "놀이동산", "에버랜드", "롯데월드", "워터파크",
+        "온천", "객실", "1박", "2박", "숙소", "hotel", "resort", "stay", "trip",
+        "tour", "travel", "camping",
+    ],
+    "건강·운동": [
+        "헬스", "필라테스", "요가", "피티", "운동", "다이어트", "크로스핏", "클라이밍", "보충제",
+        "영양제", "유산소", "체육관", "스쿼시", "테니스", "골프", "볼링", "사우나", "찜질방", "한의원",
+        "치과", "내과", "정형외과", "안과", "이비인후과", "비만", "자세교정", "도수치료", "마사지",
+        "크레아틴", "몸매", "헬스장", "gym", "fitness", "pilates", "yoga", "workout", "wellness", "spa",
+    ],
+    "패션": [
+        "패션", "의류", "옷", "니트", "후드", "맨투맨", "티셔츠", "셔츠", "원피스", "스커트", "팬츠",
+        "청바지", "데님", "자켓", "코트", "패딩", "가방", "백팩", "파우치", "지갑", "신발", "스니커즈",
+        "운동화", "부츠", "샌들", "액세서리", "주얼리", "반지", "목걸이", "귀걸이", "모자", "버킷햇",
+        "선글라스", "안경", "시계", "스카프", "머플러", "양말", "수영복", "속옷", "란제리", "아동복",
+        "대여", "룩북", "패브릭", "소품샵", "코디", "아우터", "fashion", "clothing", "apparel", "outfit", "jewelry",
+    ],
+    "뷰티": [
+        "화장품", "코스메틱", "스킨케어", "메이크업", "립", "립스틱", "틴트", "파운데이션", "쿠션", "컨실러",
+        "세럼", "앰플", "크림", "토너", "로션", "에센스", "마스크팩", "클렌징", "폼", "선크림", "자외선",
+        "선스틱", "향수", "바디워시", "바디로션", "섀도우", "팔레트", "브러시", "뷰티", "피부", "피부과",
+        "피부시술", "시술", "보톡스", "레이저", "필러", "레디어스", "리프팅", "태닝", "약국", "샴푸",
+        "트리트먼트", "헤어오일", "헤어앰플", "미용", "컬러링", "샤워젤", "모이스처", "beauty", "cosmetic",
+        "skincare", "makeup", "aesthetic", "clinic",
+    ],
+    "라이프·가전": [
+        "가전", "전자", "충전기", "케이블", "이어폰", "헤드폰", "스피커", "청소기", "공기청정기", "제습기",
+        "가습기", "정수기", "선풍기", "에어컨", "히터", "밥솥", "커피머신", "블렌더", "전기포트", "조명",
+        "램프", "가구", "침대", "매트리스", "소파", "책상", "의자", "수납", "주방", "텀블러", "식기",
+        "냄비", "프라이팬", "세제", "청소", "생활용품", "캔들", "방향제", "침구", "이불", "커튼", "카펫",
+        "반려동물", "반려견", "강아지", "고양이", "펫", "사료", "유아", "육아", "아기", "키즈", "장난감",
+        "완구", "문구", "도서", "책", "교육", "과외", "어학", "인강", "앱", "서비스", "구독", "요금제",
+        "금융", "카드", "보험", "자동차", "세차", "타이어", "디지털", "액자", "필름", "마스크", "패드",
+        "생활", "리빙", "홈", "app", "digital", "lifestyle", "service", "electronics",
+    ],
+}
+
+# 원본 사이트가 알려 주는 카테고리 → 화면 카테고리
+CAT_HINT_MAP = {
+    "맛집": "맛집·카페", "카페": "맛집·카페", "카페 · 디저트": "맛집·카페", "식품": "맛집·카페",
+    "미용실": "헤어·뷰티샵", "미용실 · 네일": "헤어·뷰티샵", "헤어": "헤어·뷰티샵", "네일": "헤어·뷰티샵",
+    "병원": "뷰티", "병원 · 시술": "뷰티", "뷰티": "뷰티",
+    "여행": "숙박·여행", "숙박": "숙박·여행", "Hotels & Stays": "숙박·여행", "Travel & Experiences": "숙박·여행",
+    "Food & Dining": "맛집·카페", "K-Beauty": "뷰티", "Fashion & Shopping": "패션", "패션": "패션",
+    "Health & Wellness": "건강·운동", "Lifestyle & More": "라이프·가전", "Digital Services & Apps": "라이프·가전",
+    "사진관": "기타", "교육": "라이프·가전", "문화": "기타", "생활": "라이프·가전", "운동": "건강·운동",
+    "소품샵": "패션",
+}
+
+HAIR_STRONG_KW = ("헤어", "미용실", "펌", "염색", "두피", "네일", "왁싱", "속눈썹", "눈썹", "문신",
+                  "헤드스파", "레이어드컷", "커트", "hair", "salon")
+
+
+def classify_category(title, offer="", hint=""):
+    """제목·제공내역·원본 카테고리 힌트로 카테고리 1개를 결정."""
+    h = (hint or "").strip()
+    text = (f"{title or ''} {offer or ''}").lower()
+    if h:
+        for k, v in CAT_HINT_MAP.items():
+            if k and (h == k or h.startswith(k)):
+                if (v in ("뷰티", "헤어·뷰티샵") and not h.startswith("병원")
+                        and any(kw in text for kw in HAIR_STRONG_KW)):
+                    return "헤어·뷰티샵"
+                return v
+    best, best_score = "", 0
+    for cat, kws in CATEGORY_RULES.items():
+        score = 0
+        for kw in kws:
+            k = kw.lower()
+            if k in text:
+                score += 3 if len(k) >= 3 else 2
+        if score > best_score:
+            best, best_score = cat, score
+    return best or "기타"
+
+
 def uniq_keep_order(vals, order=None):
     out = []
     for v in vals:
@@ -520,7 +623,13 @@ def mk(source, site, native_id, title, url, **kw):
     """Return normalized campaign dict (firstSeen filled later)."""
     title = re.sub(r"\s+", " ", str(title or "")).strip()
     offer = re.sub(r"\s+", " ", str(kw.get("offer") or "")).strip()
-    return {
+    reward = kw.get("reward")
+    cat_hint = kw.get("cat_hint") or kw.get("category") or ""
+    category = kw.get("category") if kw.get("category") in CATEGORY_ORDER else classify_category(title, offer, cat_hint)
+    reward_kind = kw.get("rewardKind")
+    if reward_kind not in REWARD_KINDS:
+        reward_kind = "원고료 확정" if (reward or 0) > 0 else "제공형"
+    item = {
         "id": f"{source}-{native_id}",
         "source": source,
         "site": site,
@@ -531,14 +640,20 @@ def mk(source, site, native_id, title, url, **kw):
         "types": uniq_keep_order(kw.get("types") or [], TYPE_ORDER),
         "regions": uniq_keep_order(kw.get("regions") or [], REGION_ORDER),
         "district": kw.get("district") or "",
-        "reward": kw.get("reward"),
+        "reward": reward,
         "rewardText": kw.get("rewardText") or "",
         "offer": offer,
         "applicants": kw.get("applicants"),
         "recruit": kw.get("recruit"),
         "deadline": kw.get("deadline"),
         "alwaysOpen": bool(kw.get("alwaysOpen")),
+        "category": category,
+        "rewardKind": reward_kind,
+        "lang": kw.get("lang") or "ko",
     }
+    if kw.get("titleOriginal"):
+        item["titleOriginal"] = str(kw["titleOriginal"]).strip()
+    return item
 
 
 def is_expired(deadline):
@@ -1048,7 +1163,7 @@ def crawl_dinnerqueen(verbose=False):
                 ctype.append("배송형")
             elif "기자단" in tag_join:
                 ctype.append("기자단")
-            elif "페이백" in tag_join:
+            elif "페이백" in tag_join or "구매평" in tag_join or "구매평" in title_txt:
                 ctype.append("구매평")
             else:
                 ctype.append("방문형")
@@ -1594,6 +1709,574 @@ def crawl_revu(verbose=False):
     return clean_dedup(out)
 
 
+# ------------------------------------------------------------ 2026-12-22 샤오홍슈·글로벌 ----
+# 순수 Python 규칙(non-AI)으로 영문 캠페인의 제목·보상·자격을 한국어 요약 라벨로 바꾼다.
+CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff]")
+
+
+def ko_only(text):
+    """ONDA 같은 한/중 병기 문구에서 중국어 조각을 덜어낸다. (예: '표현 / 中文' → '표현')"""
+    if not text:
+        return ""
+    t = str(text)
+    parts = re.split(r"\s+/\s+|\n+", t)
+    kept = [p.strip() for p in parts if p.strip() and not CJK_RE.search(p)]
+    if kept:
+        t = " / ".join(kept)
+    t = re.sub(r"\s*\([^)]*[\u3400-\u9fff][^)]*\)", "", t)
+    t = re.sub(r"\s*\[[^\]]*[\u3400-\u9fff][^\]]*\]", "", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def md_to_date(month, day):
+    """'12/28' 같은 월/일을 연도 포함 YYYY-MM-DD로 (연말·연초 경계 고려)."""
+    try:
+        m, d = int(month), int(day)
+        y = TODAY.year
+        cand = datetime(y, m, d).date()
+        if (TODAY - cand).days > 30:
+            cand = datetime(y + 1, m, d).date()
+        return cand.isoformat()
+    except Exception:
+        return None
+
+
+def krw_ko(n):
+    """50000 → '5만 원', 99000 → '9만 9,000원', 55000 → '5만 5,000원'."""
+    n = int(n)
+    if n >= 10000:
+        man, rest = divmod(n, 10000)
+        return f"{man}만 원" if rest == 0 else f"{man}만 {rest:,}원"
+    return f"{n:,}원"
+
+
+# ---- 온다코리아 ONDA (https://ondakr.com/c/visit) — SSR 카드 + 상세(/c/campaign/{id}) ----
+def crawl_ondakr(verbose=False):
+    """온다코리아: 방문 캠페인 중 pmark 가 '샤오홍슈' 인 카드만 수집.
+    robots: /c/visit · /c/campaign/ Allow (/api/ Disallow → API 호출 없음)."""
+    src, site = "ondakr", "온다코리아"
+    r = http_get("https://ondakr.com/c/visit", sleep=0.2, timeout=25)
+    if r is None:
+        return []
+    doc = LH.fromstring(r.text)
+    targets = []
+    for art in doc.xpath('//article[contains(@class,"cmp")]'):
+        marks = {i.get("title") for i in art.xpath('.//i[contains(@class,"pmark")]')}
+        if "샤오홍슈" not in marks:
+            continue
+        href = (art.xpath('.//a[contains(@class,"cmp-go")]/@href') or [""])[0]
+        m = re.search(r"/c/campaign/([^/?#]+)", href)
+        cid = m.group(1) if m else (art.get("id") or "").replace("cmp-", "")
+        if not cid:
+            continue
+        img = (art.xpath(".//img/@src") or [""])[0]
+        targets.append((cid, img))
+
+    def build(entry):
+        cid, img = entry
+        url = f"https://ondakr.com/c/campaign/{cid}"
+        rr = http_get(url, sleep=0.08, timeout=25, retries=2)
+        if rr is None:
+            return None
+        d = LH.fromstring(rr.text)
+        h1 = d.xpath("//h1/text()")
+        title = ko_only(h1[0].strip() if h1 else "")
+        brand_raw = "".join(d.xpath('//p[contains(@class,"cdt-brand")]/text()')).strip()
+        if " / " in brand_raw:
+            brand_raw = brand_raw.split(" / ")[-1].strip()
+        brand = ko_only(brand_raw)
+        sched = {}
+        for div in d.xpath('//dl[contains(@class,"cdt-sched")]//div'):
+            dt = "".join(div.xpath("./dt//text()")).strip()
+            dd = re.sub(r"\s+", " ", div.xpath("./dd//text()") and div.xpath("./dd")[0].text_content() or "").strip()
+            if dt:
+                sched[dt] = dd
+        cond = {}
+        for li in d.xpath('//ul[contains(@class,"cdt-cond")]//li'):
+            b = "".join(li.xpath("./b//text()")).strip()
+            sp = re.sub(r"\s+", " ", li.xpath("./span")[0].text_content() if li.xpath("./span") else "").strip()
+            if b:
+                cond[b] = sp
+        rows = {}
+        for dt, dd in zip(d.xpath('//dl[contains(@class,"cdt-rows")]//dt'), d.xpath('//dl[contains(@class,"cdt-rows")]//dd')):
+            rows[re.sub(r"\s+", " ", dt.text_content()).strip()] = re.sub(r"\s+", " ", dd.text_content()).strip()
+        offer = ko_only(rows.get("제공 내용", ""))[:140]
+        dl_txt = sched.get("신청 마감", "")
+        always = "상시" in dl_txt
+        dm = re.search(r"(20\d{2})-(\d{1,2})-(\d{1,2})", dl_txt)
+        deadline = f"{dm.group(1)}-{int(dm.group(2)):02d}-{int(dm.group(3)):02d}" if dm else None
+        if not always and not deadline and "상시" not in dl_txt:
+            always = True
+        prog = " " .join(re.sub(r"\s+", " ", x.text_content()) for x in d.xpath('//p[contains(@class,"cdt-prog-n")]'))
+        mm = re.search(r"신청\s*([\d,]+)", prog)
+        applicants = int(mm.group(1).replace(",", "")) if mm else None
+        mm = re.search(r"모집\s*([\d,]+)\s*명", prog)
+        recruit = int(mm.group(1).replace(",", "")) if mm else None
+        region_ko = ko_only(cond.get("방문 지역", ""))
+        toks = [t for t in region_ko.split() if t]
+        regs = extract_regions(region_ko) if region_ko else []
+        district = toks[1] if len(toks) > 1 else ""
+        cat_hint = cond.get("카테고리", "")
+        full_title = f"[{brand}] {title}".strip() if brand and brand not in title else title
+        return mk(
+            src, site, cid, title=full_title, url=url,
+            image=img if img.startswith("http") else (("https://ondakr.com" + img) if img.startswith("/") else ""),
+            channels=["샤오홍슈"], types=["방문형"], regions=regs, district=district,
+            reward=None, rewardText="", offer=offer,
+            applicants=applicants, recruit=recruit,
+            deadline=deadline, alwaysOpen=always,
+            rewardKind="제공형", cat_hint=cat_hint, lang="ko",
+        )
+
+    out = []
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        futs = [ex.submit(build, t) for t in targets]
+        for f in as_completed(futs):
+            try:
+                res = f.result()
+                if res:
+                    out.append(res)
+            except Exception:
+                log("  ondakr detail error: " + traceback.format_exc(limit=1), verbose)
+    log(f"  ondakr xhs={len(out)} (cards={len(targets)})", verbose)
+    return clean_dedup(out)
+
+
+# ---- 피클리 Pickly (https://picklykorea.kr/) — 홈 HTML 카드(샤오홍슈 = 홈 − /naverblog) ----
+PICKLY_CATS = ["뷰티", "맛집", "여행", "식품", "소품샵", "카페", "헤어", "네일", "운동", "숙박", "교육", "문화", "생활"]
+PICKLY_LOCAL_SIDO = {
+    "심곡동": "경기", "중동": "경기", "신중동": "경기", "창곡": "경기", "다산": "경기", "위례": "경기",
+    "성수동1가": "서울", "성수동2가": "서울", "명동2가": "서울", "태평로2가": "서울", "종로5가": "서울",
+    "충무로2가": "서울", "북창동": "서울", "신공덕": "서울", "동교": "서울", "서교": "서울",
+}
+
+
+def _parse_pickly_card(text):
+    t = re.sub(r"\s+", " ", str(text or "")).strip()
+    status = ""
+    m = re.match(r"^(즉시 확정|추후 선정|페이백|모집 중)\s+", t)
+    if m:
+        status = m.group(1)
+        t = t[m.end():]
+    if t.startswith("페이백 "):
+        status = status or "페이백"
+        t = t[len("페이백 "):]
+    followers = ""
+    fm = re.search(r"팔로워\s*([\d,]+)\+\s*$", t)
+    if fm:
+        followers = fm.group(1)
+        t = t[:fm.start()].strip()
+    dl = None
+    dm = re.search(r"(?:모집\s*)?마감\s*(\d{1,2})/(\d{1,2})", t)
+    if dm:
+        dl = md_to_date(dm.group(1), dm.group(2))
+    always = bool(not dl and ("방문 가능" in t or status == "즉시 확정"))
+    # 카테고리 토큰 위치
+    cat, cat_idx, cat_len = "", -1, 0
+    for c in PICKLY_CATS:
+        mm = re.search(r"(?:^|\s)" + re.escape(c) + r"(?=\s|$)", t)
+        if mm:
+            i = mm.start() + (1 if t[mm.start()] == " " else 0)
+            if cat_idx < 0 or i < cat_idx:
+                cat, cat_idx, cat_len = c, i, len(c)
+    if cat_idx >= 0:
+        region_text = t[:cat_idx].strip()
+        rest = t[cat_idx + cat_len:].strip()
+    else:
+        region_text, rest = "", t
+    rest = re.sub(r"(?:모집\s*)?마감\s*\d{1,2}/\d{1,2}.*$", "", rest).strip()
+    reward = None
+    unit = ""
+    rm = re.search(r"최대\s*([\d,]+)\s*(원|P)", rest)
+    if rm:
+        name = rest[:rm.start()].strip()
+        reward = int(rm.group(1).replace(",", ""))
+        unit = rm.group(2)
+        after = rest[rm.end():].strip()
+    else:
+        m3 = re.search(r"(내일 방문 가능|오늘/내일 방문 가능|모집\s*마감.*)$", rest)
+        name = rest[:m3.start()].strip() if m3 else rest
+        after = ""
+    name = re.sub(r"\s*본인 구매.*$", "", name).strip()
+    after = re.sub(r"(내일 방문 가능|오늘/내일 방문 가능)\s*$", "", after).strip()
+    after = re.sub(r"(\.\.\.|\.\.)$", "", after).strip()
+    after = re.sub(r"[\s(\/]+$", "", after).strip()
+    after = re.sub(r"\s*모집$", "", after).strip()
+    return {
+        "status": status, "cat": cat, "region_text": region_text, "name": name,
+        "reward": reward, "unit": unit, "offer": after, "followers": followers,
+        "deadline": dl, "alwaysOpen": always,
+    }
+
+
+def crawl_pickly(verbose=False):
+    """피클리: 홈 HTML 링크 집합 − /naverblog 링크 집합 = 샤오홍슈 캠페인.
+    robots: /api/ Disallow(일반 UA) → API 호출 없이 HTML만 사용."""
+    src, site = "pickly", "피클리"
+    r = http_get("https://picklykorea.kr/", sleep=0.2, timeout=25)
+    if r is None:
+        return []
+    rn = http_get("https://picklykorea.kr/naverblog", sleep=0.2, timeout=25)
+    naver = set(re.findall(r'href="(/business/[0-9a-f-]{36})"', rn.text)) if rn is not None else set()
+    doc = LH.fromstring(r.text)
+    out, seen = [], set()
+    for a in doc.xpath('//a[starts-with(@href,"/business/")]'):
+        href = a.get("href") or ""
+        if href in seen or href in naver:
+            continue
+        seen.add(href)
+        uid = href.rsplit("/", 1)[-1]
+        parsed = _parse_pickly_card(a.text_content())
+        if not parsed["name"]:
+            continue
+        rtoks = parsed["region_text"].replace("/", " ").split()
+        regs = extract_regions(parsed["region_text"]) or []
+        if not regs and rtoks:
+            for tok in rtoks:
+                if tok in PICKLY_LOCAL_SIDO:
+                    regs = [PICKLY_LOCAL_SIDO[tok]]
+                    break
+        district = rtoks[-1] if rtoks else ""
+        reward = parsed["reward"]
+        reward_text = ""
+        if reward:
+            reward_text = f"최대 {reward:,}{parsed['unit']}"
+        offer = parsed["offer"]
+        if parsed["status"]:
+            offer = (offer + " · " if offer else "") + parsed["status"]
+        out.append(mk(
+            src, site, uid, title=parsed["name"], url="https://picklykorea.kr" + href,
+            image="", channels=["샤오홍슈"], types=["방문형"], regions=regs, district=district,
+            reward=reward, rewardText=reward_text, offer=offer,
+            applicants=None, recruit=None,
+            deadline=parsed["deadline"], alwaysOpen=parsed["alwaysOpen"],
+            rewardKind="제공형", cat_hint=parsed["cat"], lang="ko",
+        ))
+    log(f"  pickly xhs={len(out)}", verbose)
+    return clean_dedup(out)
+
+
+# ---- Infly Korea (https://global.inflykorea.com/campaigns) — 영문 SSR + 규칙 기반 한국어 라벨 ----
+INFLY_CAT_EN = ["Hotels & Stays", "Food & Dining", "K-Beauty", "Fashion & Shopping",
+                "Health & Wellness", "Travel & Experiences", "Lifestyle & More"]
+INFLY_CAT_KO = {
+    "Hotels & Stays": "숙박·여행", "Food & Dining": "맛집·카페", "K-Beauty": "뷰티",
+    "Fashion & Shopping": "패션", "Health & Wellness": "건강·운동",
+    "Travel & Experiences": "숙박·여행", "Lifestyle & More": "라이프·가전",
+}
+INFLY_BRAND_KO = {
+    "LUNA HOTEL": "루나 호텔",
+    "Kensington Resort Jeju Seogwipo": "켄싱턴 리조트 제주 서귀포",
+    "Kensington Resort Jeju Jungmun": "켄싱턴 리조트 제주 중문",
+    "Chajeonja | Kyoto Matcha Specialty Café": "차전자 교토 말차 카페",
+    "LANTANA Gyeongpo": "란타나 경포 호텔",
+    "Songpo Seafood Restaurant, a 40-Year Tradition": "송포횟집 (40년 전통)",
+}
+INFLY_PROVIDED_EXACT = {
+    "1-Night Stay for Two": "2인 1박 숙박",
+    "1~2 Night Stay + Breakfast for Two": "2인 1~2박 숙박 + 조식",
+    "1-2 Night stay with breakfast for two": "2인 1~2박 숙박 + 조식",
+    "Desserts & Drinks Worth KRW 50,000": "디저트·음료 5만 원 상당",
+}
+INFLY_PROVIDED_REPL = [
+    ("Lake View Double Room", "호수 전망 더블룸"),
+    ("Lake View Two-Room", "호수 전망 투룸"),
+    ("Double Room", "더블룸"),
+    ("1 night for 2 guests", "2인 1박"),
+    ("for 2 people", "2인"),
+    ("for Two", "2인"),
+    ("Breakfast", "조식"),
+    ("breakfast", "조식"),
+    ("Night Stay", "박 숙박"),
+    ("Night stay", "박 숙박"),
+    ("Songpo Set Meal", "송포 세트 메뉴"),
+    ("Set Meal", "세트 메뉴"),
+    (" or ", " 또는 "),
+]
+INFLY_CHANNEL_KO = {
+    "Instagram": "IG", "YouTube": "유튜브", "TikTok": "틱톡", "Tiktok": "틱톡",
+    "Xiaohongshu": "샤오홍슈", "Threads": "스레드", "Blog": "블로그",
+}
+INFLY_REGION = {
+    "Gangneung": ("강원", "강릉"), "Seogwipo": ("제주", "서귀포"), "Jungmun": ("제주", "중문"),
+    "Sokcho": ("강원", "속초"), "Gangwon": ("강원", ""), "Jeju": ("제주", ""),
+    "Seoul": ("서울", ""), "Busan": ("부산", ""), "Incheon": ("인천", ""),
+    "Gyeongju": ("경북", "경주"), "Pyeongchang": ("강원", "평창"), "Yangyang": ("강원", "양양"),
+    "Gyeonggi": ("경기", ""), "Daegu": ("대구", ""), "Daejeon": ("대전", ""), "Gwangju": ("광주", ""),
+}
+
+
+def _strip_tags_text(raw):
+    raw = re.sub(r"<script.*?</script>|<style.*?</style>|<svg.*?</svg>|<template.*?</template>", " ", raw, flags=re.S | re.I)
+    txt = re.sub(r"<[^>]+>", " ", raw)
+    txt = HTML.unescape(txt)
+    return re.sub(r"\s+", " ", txt).strip()
+
+
+def _infly_provided_ko(en):
+    s = re.sub(r"\s+", " ", str(en or "")).strip()
+    if not s:
+        return ""
+    if s in INFLY_PROVIDED_EXACT:
+        return INFLY_PROVIDED_EXACT[s]
+    t = s.split(":")[0].strip() if ":" in s else s
+    t = re.sub(r"[Ww]orth KRW\s*([\d,]+)", lambda m: krw_ko(int(m.group(1).replace(",", ""))) + " 상당", t)
+    t = re.sub(r"KRW\s*([\d,]+)", lambda m: krw_ko(int(m.group(1).replace(",", ""))), t)
+    for a, b in INFLY_PROVIDED_REPL:
+        t = t.replace(a, b)
+    t = t.replace("  ", " ").strip(" ,")
+    t = re.sub(r"\(\s*", "(", t)
+    t = re.sub(r"\s+\)", ")", t)
+    if t.endswith("(") or t.endswith(","):
+        t = t.rstrip("(, ")
+    return t
+
+
+def _infly_eligibility_ko(elig_en):
+    txt = str(elig_en or "")
+    pats = re.findall(r"(Instagram|YouTube|TikTok|Tiktok|Xiaohongshu \(RED\)|Xiaohongshu|Threads|Blog)(?::)?\s*(\d[\d,]*)\+", txt)
+    seen, parts = set(), []
+    for ch, n in pats:
+        name = INFLY_CHANNEL_KO.get(ch) or INFLY_CHANNEL_KO.get(ch.split(" ")[0], ch)
+        key = (name, n)
+        if key in seen:
+            continue
+        seen.add(key)
+        parts.append(f"{name} {n}+")
+    if not parts:
+        return ""
+    one = ("at least one" in txt.lower()) or not txt.strip().startswith("-")
+    tail = " 중 1개" if one else ""
+    return "자격: " + " · ".join(parts) + tail
+
+
+def crawl_infly(verbose=False):
+    """Infly Korea: 공개 캠페인 목록(SSR) + 상세(SSR). 영문 → 한국어 규칙 라벨."""
+    src, site = "infly", "Infly Korea"
+    r = http_get("https://global.inflykorea.com/campaigns", sleep=0.2, timeout=25)
+    if r is None:
+        return []
+    list_doc = LH.fromstring(r.text)
+    card_text, card_hrefs = {}, []
+    for art in list_doc.xpath("//article"):
+        hrefs = [h for h in art.xpath(".//a/@href") if str(h).startswith("/campaigns/")]
+        if not hrefs:
+            continue
+        href = hrefs[0]
+        if href not in card_text:
+            card_text[href] = re.sub(r"\s+", " ", art.text_content()).strip()
+            card_hrefs.append(href)
+
+    def build(href):
+        url = "https://global.inflykorea.com" + href
+        rr = http_get(url, sleep=0.12, timeout=25, retries=2)
+        if rr is None:
+            return None
+        text = _strip_tags_text(rr.text)
+        if "Applications closed" in text:
+            return None
+        hm = re.search(r"<h1[^>]*>(.*?)</h1>", rr.text, re.S)
+        brand_en = HTML.unescape(re.sub(r"<[^>]+>", "", hm.group(1))).strip() if hm else ""
+        # 머리 정보: 'All campaigns {location} {category} [Paid content] ...'
+        head = ""
+        if "All campaigns " in text:
+            head = text.split("All campaigns ", 1)[1]
+            for stop in (" Product/service provided", " Paid content", " Collaboration matching"):
+                if stop in head:
+                    head = head.split(stop, 1)[0]
+                    break
+        cat_en = next((c for c in INFLY_CAT_EN if c in head), "")
+        loc_en = head.replace(cat_en, "").strip() if cat_en else head.strip()
+        provided_en = ""
+        pm = re.search(r"What's provided (.+?)(?: Content mission| Content fees| Eligibility)", text)
+        if pm:
+            provided_en = pm.group(1).strip()
+        elig_en = ""
+        em = re.search(r"Eligibility (.+?)(?: Limited Content Usage Rights| About collaboration matching)", text)
+        if em:
+            elig_en = em.group(1).strip()
+        negotiable = "Content fees Negotiable" in text or "Content fees" in text
+        prov_ko = _infly_provided_ko(provided_en)
+        brand_ko = INFLY_BRAND_KO.get(brand_en, brand_en)
+        elig_ko = _infly_eligibility_ko(elig_en)
+        title = f"{brand_ko} · {prov_ko}".strip(" ·") if prov_ko else brand_ko
+        # 채널: 목록 카드 텍스트에서 확인
+        ct = card_text.get(href, "")
+        chans = []
+        if "Xiaohongshu" in ct or "Xiaohongshu" in text:
+            chans.append("샤오홍슈")
+        if "Instagram Reels" in ct or "Instagram Reel" in text:
+            chans.append("릴스")
+        if "Instagram Feed" in ct:
+            chans.append("인스타그램")
+        if "TikTok" in ct:
+            chans.append("틱톡")
+        if "YouTube" in ct:
+            chans.append("유튜브")
+        if "Blog" in ct:
+            chans.append("블로그")
+        dl_txt = ""
+        dm = re.search(r"Application deadline (.+?) Schedule", text)
+        if dm:
+            dl_txt = dm.group(1).strip()
+        always = "Always open" in dl_txt or not dl_txt
+        deadline = None
+        if not always:
+            try:
+                deadline = datetime.strptime(re.sub(r",?\s*\d{1,2}:\d{2}\s*[AP]M", "", dl_txt).strip(), "%b %d, %Y").date().isoformat()
+            except Exception:
+                dm2 = re.search(r"([A-Z][a-z]{2}) (\d{1,2}), (20\d{2})", dl_txt)
+                if dm2:
+                    try:
+                        deadline = datetime.strptime(f"{dm2.group(1)} {dm2.group(2)} {dm2.group(3)}", "%b %d %Y").date().isoformat()
+                    except Exception:
+                        deadline = None
+        regs, district = [], ""
+        loc_tokens = re.findall(r"[A-Z][a-zA-Z]+", loc_en)
+        for tok in loc_tokens:
+            if tok in INFLY_REGION:
+                sido, dist = INFLY_REGION[tok]
+                if sido and sido not in regs:
+                    regs.append(sido)
+                if dist and not district:
+                    district = dist
+        offer = elig_ko
+        if negotiable:
+            offer = (offer + " · " if offer else "") + "유료 콘텐츠 · 원고료 협의"
+        types = ["방문형"] if cat_en in ("Hotels & Stays", "Food & Dining") else ["기타"]
+        return mk(
+            src, site, href.rstrip("/").split("/")[-1], title=title, url=url,
+            image="", channels=chans, types=types, regions=regs, district=district,
+            reward=None, rewardText="", offer=offer,
+            applicants=None, recruit=None, deadline=deadline, alwaysOpen=always,
+            rewardKind=("원고료 제안 가능" if negotiable else "제공형"),
+            cat_hint=cat_en, lang="en", titleOriginal=f"{brand_en} — {provided_en}".strip(" —"),
+        )
+
+    out = []
+    for href in card_hrefs:
+        try:
+            res = build(href)
+            if res:
+                out.append(res)
+        except Exception:
+            log("  infly detail error: " + traceback.format_exc(limit=1), verbose)
+    log(f"  infly total={len(out)} (cards={len(card_hrefs)})", verbose)
+    return clean_dedup(out)
+
+
+# ---- Soo House (https://landing.soohouse.app/discovers) — 샤오홍슈 언급 캠페인만 ----
+SOO_BRAND_KO = {
+    "Outsound Escape": "아웃사운드 이스케이프",
+}
+SOO_TERM_KO = [
+    ("Korean Voice Visual Novel UGC Campaign", "한국어 보이스 비주얼노벨 UGC 캠페인"),
+    ("UGC Campaign", "UGC 캠페인"),
+    ("Total Benefits", "총 혜택"),
+    ("App·Service Type", "앱·서비스"),
+]
+
+
+def crawl_soohouse(verbose=False):
+    """Soo House: 공개 랜딩의 캠페인 중 Xiaohongshu(샤오홍슈)가 허용된 캠페인만 수집."""
+    src, site = "soohouse", "Soo House"
+    r = http_get("https://landing.soohouse.app/discovers", sleep=0.2, timeout=25)
+    if r is None:
+        return []
+    ids = []
+    for href in re.findall(r'href="(/campaigns/[0-9a-z]+)"', r.text):
+        cid = href.rsplit("/", 1)[-1]
+        if cid not in ids:
+            ids.append(cid)
+    out = []
+    for cid in ids:
+        url = f"https://landing.soohouse.app/campaigns/{cid}"
+        rr = http_get(url, sleep=0.15, timeout=25, retries=2)
+        if rr is None:
+            continue
+        doc = LH.fromstring(rr.text)
+        for sc in doc.xpath("//script|//style|//noscript"):
+            sc.getparent().remove(sc)
+        text = re.sub(r"\s+", " ", doc.text_content()).strip()
+        if "Xiaohongshu" not in text and "小红书" not in text:
+            continue
+        tm = re.search(r"<title>(.*?)</title>", rr.text, re.S)
+        raw_title = HTML.unescape(tm.group(1)).split(" | ")[0].strip() if tm else ""
+        host_m = re.search(r"([^ ]+(?: [^ ]+)?)Campaign host\s*(\d+)\s*applied\s*([^·]*?)\s*(?:Campaign timeline|Rewards)", text)
+        host = ""
+        applicants = None
+        if host_m:
+            host = host_m.group(1).strip()
+            applicants = int(host_m.group(2))
+        else:
+            hm = re.search(r"Campaign host\s*(\d+)\s*applied", text)
+            if hm:
+                applicants = int(hm.group(1))
+        # 공모 주제(브랜드): '1. Campaign SummaryBrand: X' / 'Brand\nX' → 원문 제목에서 앞부분 추출
+        brand_en = ""
+        bm = re.search(r"Brand:?\s*([A-Z][A-Za-z ]{2,30}?)(?:\d|Campaign|\btype\b|\s{2})", text)
+        if bm:
+            brand_en = bm.group(1).strip()
+        if not brand_en:
+            brand_en = raw_title.split(" Korean")[0].split(" UGC")[0].strip()
+        brand_en = brand_en.replace("Our ", "").strip()
+        brand_ko = SOO_BRAND_KO.get(brand_en, brand_en)
+        title_ko = raw_title
+        for en, ko in SOO_TERM_KO:
+            title_ko = title_ko.replace(en, ko)
+        title_ko = title_ko.split(" | ")[0].strip()
+        if brand_en and brand_en in title_ko:
+            title_ko = title_ko.replace(brand_en, brand_ko)
+        if title_ko.startswith(brand_ko) and len(title_ko) > len(brand_ko) + 1:
+            rest_t = title_ko[len(brand_ko):].strip()
+            if rest_t and not rest_t.startswith(("—", "-", "·")):
+                title_ko = f"{brand_ko} — {rest_t}"
+        title_ko = re.sub(r"\s+", " ", title_ko).strip()
+        # 보상
+        rw = re.search(r"Rewards\s*₩([\d,]+)", text)
+        reward = int(rw.group(1).replace(",", "")) if rw else None
+        free_txt = "Free pre-release access" in text or "Provided Service" in text
+        # 마감일
+        dm = re.search(r"(?:Application deadline|Closes)\s*([A-Z][a-z]{2} \d{1,2}, 20\d{2})", text)
+        deadline = None
+        if dm:
+            try:
+                deadline = datetime.strptime(dm.group(1), "%b %d, %Y").date().isoformat()
+            except Exception:
+                deadline = None
+        rm = re.search(r"Recruits?:?\s*(\d+)\s*creators", text)
+        recruit = int(rm.group(1)) if rm else None
+        fl = re.search(r"No Of Followers\s*([\d,]+)\+", text)
+        followers = fl.group(1) if fl else ""
+        langs = re.search(r"Languages\s*([A-Za-z ,]+?)\s*(?:What you'll need|Requirements)", text)
+        lang_txt = langs.group(1).strip() if langs else ""
+        lang_ko = {"English": "영어권", "Korean": "한국어"}.get(lang_txt.split(",")[0].strip(), lang_txt)
+        bits = []
+        if free_txt:
+            bits.append("앱 무료 체험")
+        if reward:
+            bits.append(f"{krw_ko(reward)} 포인트(현금 출금 가능)")
+        if followers:
+            bits.append(f"팔로워 {followers}+")
+        if lang_ko:
+            bits.append(lang_ko)
+        offer = " · ".join(bits)
+        chans = ["틱톡", "릴스", "샤오홍슈"]
+        if "YouTube Shorts" in text:
+            chans.insert(1, "유튜브")
+        out.append(mk(
+            src, site, cid, title=title_ko, url=url,
+            image="", channels=chans, types=["기타"], regions=["재택"], district="",
+            reward=reward, rewardText=(f"{reward:,}원 포인트" if reward else ""),
+            offer=offer, applicants=applicants, recruit=recruit,
+            deadline=deadline, alwaysOpen=False,
+            rewardKind=("원고료 확정" if reward else "제공형"),
+            cat_hint="Digital Services & Apps", lang="en", titleOriginal=raw_title,
+        ))
+    log(f"  soohouse xhs={len(out)} (cards={len(ids)})", verbose)
+    return clean_dedup(out)
+
+
 CRAWLERS = {
     "reviewnote": crawl_reviewnote,
     "ringble": crawl_ringble,
@@ -1610,6 +2293,10 @@ CRAWLERS = {
     "reviewus": crawl_reviewus,
     "wereview": crawl_wereview,
     "revu": crawl_revu,
+    "ondakr": crawl_ondakr,
+    "pickly": crawl_pickly,
+    "infly": crawl_infly,
+    "soohouse": crawl_soohouse,
 }
 
 SITE_META = {
@@ -1617,6 +2304,7 @@ SITE_META = {
     "assaview": "아싸뷰", "reviewwave": "리뷰웨이브", "bloglab": "블로그랩", "modootogether": "모두모여체험단",
     "mrblog": "미블", "inpock": "인포크딜", "tagby": "태그바이", "weu": "위뷰", "reviewus": "리뷰어스",
     "wereview": "위리뷰", "revu": "레뷰",
+    "ondakr": "온다코리아", "pickly": "피클리", "infly": "Infly Korea", "soohouse": "Soo House",
 }
 
 

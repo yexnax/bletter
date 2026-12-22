@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>브레터 (Bletter) — 크리에이터를 위한 협업·콜라보 레터</title>
-  <meta name="description" content="브레터 (Bletter) — 리뷰노트·링블·디너의여왕·아싸뷰·브랜더진·인포크딜 등 국내 크리에이터·인플루언서 협업·협찬 캠페인을 한 번에 검색하는 무료 레터. 브랜드·키워드·지역으로 찾고 원본 사이트에서 바로 신청하세요.">
+  <meta name="description" content="브레터 (Bletter) — 리뷰노트·링블·디너의여왕·아싸뷰·브랜더진·인포크딜 등 국내 크리에이터·인플루언서 협업·협찬 캠페인과 샤오홍슈·글로벌 협업 캠페인을 한 번에 검색하는 무료 레터. 브랜드·키워드·카테고리·지역으로 찾고 원본 사이트에서 바로 신청하세요.">
   <meta name="theme-color" content="#FFE875">
   <meta name="application-name" content="브레터">
   <meta name="mobile-web-app-capable" content="yes">
@@ -105,6 +105,12 @@
       <div class="chips channel-chips" id="channelFilter" role="group" aria-label="채널 필터"></div>
       <div class="filterbar-tools">
         <details class="fdrop">
+          <summary>카테고리<span class="fdrop-count" data-count="categories" hidden>0</span></summary>
+          <div class="fdrop-panel">
+            <div class="chips" id="categoryFilter" role="group" aria-label="카테고리 필터"></div>
+          </div>
+        </details>
+        <details class="fdrop">
           <summary>유형<span class="fdrop-count" data-count="types" hidden>0</span></summary>
           <div class="fdrop-panel">
             <div class="chips" id="typeFilter" role="group" aria-label="유형 필터"></div>
@@ -128,6 +134,27 @@
   </div>
 
   <main class="container page-layout">
+    <!-- 국내 / 글로벌 협업 전환 탭 -->
+    <div class="scope-tabs" id="scopeTabs" role="tablist" aria-label="협업 범위 선택">
+      <button type="button" class="scope-tab" role="tab" data-scope="domestic" aria-selected="true">
+        <span class="scope-name">국내 협업</span>
+        <span class="scope-sub">국내 사이트 + 샤오홍슈 한국어 캠페인</span>
+      </button>
+      <button type="button" class="scope-tab" role="tab" data-scope="global" aria-selected="false">
+        <span class="scope-name">글로벌 협업</span>
+        <span class="scope-sub">샤오홍슈·글로벌 라이브 캠페인 + 원고료 플랫폼 바로가기</span>
+      </button>
+    </div>
+
+    <!-- 글로벌 협업: 로그인·가입 후 이용하는 협업 플랫폼 바로가기 카드 (자동 수집 아님) -->
+    <section class="global-panel" id="globalPanel" aria-label="글로벌 협업 플랫폼 바로가기" hidden>
+      <div class="global-head">
+        <h2 class="global-title">로그인·가입이 필요한 협업 플랫폼 <span class="global-pill">로그인 필요 · 바로가기</span></h2>
+        <p class="global-desc">아래 카드는 자동으로 모아 오는 캠페인이 아니라, 로그인 후 모집 중 캠페인을 직접 확인하는 외부 플랫폼으로 연결되는 바로가기입니다.</p>
+      </div>
+      <div class="shortcut-grid" id="shortcutGrid"></div>
+    </section>
+
     <!-- 결과 -->
     <section class="results" id="results" aria-live="polite">
       <div class="toolbar">
@@ -177,7 +204,7 @@
     <div class="container footer-inner">
       <div class="footer-col footer-brand">
         <strong>Bletter <span class="footer-ko">브레터</span></strong>
-        <p>크리에이터를 위한 협업·콜라보 레터입니다. 국내 협업·협찬 사이트의 모집 중 캠페인을 한곳에서 찾아보고, 신청·선정·진행은 원본 사이트에서 이루어집니다.</p>
+        <p>크리에이터를 위한 협업·콜라보 레터입니다. 국내 협업·협찬 사이트와 샤오홍슈·글로벌 협업 캠페인을 한곳에서 찾아보고, 신청·선정·진행은 원본 사이트에서 이루어집니다.</p>
       </div>
       <div class="footer-col">
         <h3>안내</h3>
@@ -214,6 +241,7 @@
       <div class="card-body">
         <p class="card-brand"></p>
         <h3 class="card-title"><a target="_blank" rel="noopener noreferrer"></a></h3>
+        <p class="card-orig" hidden></p>
         <p class="card-offer"></p>
         <div class="card-meta">
           <span class="card-reward"></span>

@@ -27,12 +27,13 @@
   // 채널: data/campaigns.json의 원본 값(canonical)은 그대로 쓰고, 화면 표기만 직관적인 이름으로 매핑한다.
   //   인스타그램 → 인스타 피드 · 릴스 → 인스타 릴스 · 클립 → 네이버 클립 (틱톡·블로그·유튜브는 그대로)
   //   필터 바 순서: [전체] · 인스타 피드 · 인스타 릴스 · 네이버 클립 · 틱톡 · 블로그 · 유튜브
-  var CHANNEL_ORDER = ["인스타그램", "릴스", "클립", "틱톡", "블로그", "유튜브"];
+  var CHANNEL_ORDER = ["인스타그램", "릴스", "클립", "틱톡", "샤오홍슈", "블로그", "유튜브"];
   var CHANNEL_LABEL = {
     "인스타그램": "인스타 피드",
     "릴스": "인스타 릴스",
     "클립": "네이버 클립",
     "틱톡": "틱톡",
+    "샤오홍슈": "샤오홍슈",
     "블로그": "블로그",
     "유튜브": "유튜브"
   };
@@ -41,6 +42,7 @@
     "릴스": "인스타그램 릴스 업로드 캠페인",
     "클립": "네이버 클립 업로드 캠페인",
     "틱톡": "틱톡 업로드 캠페인",
+    "샤오홍슈": "샤오홍슈(小红书) 업로드 캠페인",
     "블로그": "네이버 블로그·티스토리 등 블로그 업로드 캠페인",
     "유튜브": "유튜브 영상·쇼츠 업로드 캠페인"
   };
@@ -50,10 +52,11 @@
     "릴스": "릴스", "인스타 릴스": "릴스", "인스타릴스": "릴스", "reels": "릴스",
     "클립": "클립", "네이버 클립": "클립", "네이버클립": "클립", "clip": "클립",
     "틱톡": "틱톡", "tiktok": "틱톡",
+    "샤오홍슈": "샤오홍슈", "샤오홍슈(레드)": "샤오홍슈", "샤오홍": "샤오홍슈", "xhs": "샤오홍슈", "xiaohongshu": "샤오홍슈", "red": "샤오홍슈",
     "블로그": "블로그", "blog": "블로그",
     "유튜브": "유튜브", "youtube": "유튜브"
   };
-  var CHANNEL_CLASS = { "블로그": "ch-bl", "인스타그램": "ch-in", "릴스": "ch-re", "유튜브": "ch-yu", "틱톡": "ch-ti", "클립": "ch-cl" };
+  var CHANNEL_CLASS = { "블로그": "ch-bl", "인스타그램": "ch-in", "릴스": "ch-re", "유튜브": "ch-yu", "틱톡": "ch-ti", "클립": "ch-cl", "샤오홍슈": "ch-xhs" };
 
   function channelLabel(v) { return CHANNEL_LABEL[v] || v; }
   function normalizeChannel(v) {
@@ -63,6 +66,8 @@
   }
   var TYPE_ORDER = ["방문형", "배송형", "기자단", "구매평", "기타"];
   var TYPE_CLASS = { "방문형": "t-visit", "배송형": "t-delivery", "기자단": "t-reporter", "구매평": "t-purchase", "기타": "t-etc" };
+  var CATEGORY_ORDER = ["뷰티", "패션", "맛집·카페", "헤어·뷰티샵", "숙박·여행", "건강·운동", "라이프·가전", "기타"];
+  var REWARD_KIND_CLASS = { "원고료 확정": "rk-paid", "원고료 제안 가능": "rk-offer", "제공형": "rk-gift" };
   var REGION_ORDER = ["서울", "경기", "인천", "부산", "대구", "대전", "광주", "울산", "세종", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주", "재택", "전국"];
   var PAGE_SIZE = 24;
   var AD_EVERY = 12;
@@ -72,15 +77,17 @@
   var FILTERED = [];
   var rendered = 0;
   var todayStr = "";
-  var counts = { channel: {}, type: {}, region: {}, source: {} };
+  var counts = { channel: {}, type: {}, region: {}, source: {}, category: {} };
   var sourceNames = {};
 
   var state = {
+    scope: "domestic",   // "domestic"(국내 협업) | "global"(글로벌 협업)
     q: "",
     channels: new Set(),
     types: new Set(),
     regions: new Set(),
     sources: new Set(),
+    categories: new Set(),
     sort: "deadline"
   };
 
@@ -181,9 +188,10 @@
           c._idNum = idNumber(c.id);
           ALL.push(c);
         });
+        restoreFromURL();
+        applyScopeUI();
         computeCounts();
         updateStats(data);
-        restoreFromURL();
         buildFilterChips();
         apply();
       })
@@ -213,19 +221,60 @@
     // ("인스타"로 검색하면 인스타 피드 + 인스타 릴스가 모두 잡힌다)
     var chText = chs.join(" ") + " " + chs.map(channelLabel).join(" ");
     return [
-      c.title || "", c.offer || "", c.site || "", c.district || "",
+      c.title || "", c.titleOriginal || "", c.offer || "", c.site || "", c.district || "",
       chText, (c.types || []).join(" "), (c.regions || []).join(" "),
-      c.rewardText || ""
+      c.rewardText || "", c.category || "", c.rewardKind || ""
     ].join(" ").toLowerCase();
   }
 
+  function scopeBase() {
+    // 국내 협업 = 한국어 캠페인(국내 사이트 + 온다코리아·피클리) / 글로벌 협업 = 샤오홍슈 채널 라이브 캠페인(4곳)
+    if (state.scope === "global") {
+      return ALL.filter(function (c) { return (c.channels || []).indexOf("샤오홍슈") !== -1; });
+    }
+    return ALL.filter(function (c) { return c.lang !== "en"; });
+  }
+
   function computeCounts() {
-    counts = { channel: {}, type: {}, region: {}, source: {} };
-    ALL.forEach(function (c) {
+    counts = { channel: {}, type: {}, region: {}, source: {}, category: {} };
+    scopeBase().forEach(function (c) {
       (c.channels || []).forEach(function (v) { counts.channel[v] = (counts.channel[v] || 0) + 1; });
       (c.types || []).forEach(function (v) { counts.type[v] = (counts.type[v] || 0) + 1; });
       (c.regions || []).forEach(function (v) { counts.region[v] = (counts.region[v] || 0) + 1; });
       counts.source[c.source] = (counts.source[c.source] || 0) + 1;
+      if (c.category) counts.category[c.category] = (counts.category[c.category] || 0) + 1;
+    });
+  }
+
+  function applyScopeUI() {
+    $$(".scope-tab").forEach(function (b) {
+      var on = b.dataset.scope === state.scope;
+      b.setAttribute("aria-selected", on ? "true" : "false");
+      b.classList.toggle("is-active", on);
+    });
+    var panel = $("#globalPanel");
+    if (panel) panel.hidden = state.scope !== "global";
+  }
+
+  function renderShortcuts() {
+    var grid = $("#shortcutGrid");
+    if (!grid) return;
+    grid.innerHTML = "";
+    (CFG.globalShortcuts || []).forEach(function (s) {
+      var a = document.createElement("a");
+      a.className = "shortcut-card";
+      a.href = s.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      var rk = s.rewardKind || "";
+      a.innerHTML =
+        '<span class="sc-top"><span class="sc-channel">' + escapeHtml(s.channel || "") + "</span>" +
+        (rk ? '<span class="rk-tag ' + (REWARD_KIND_CLASS[rk] || "") + '">' + escapeHtml(rk) + "</span>" : "") + "</span>" +
+        '<strong class="sc-name">' + escapeHtml(s.name || "") + "</strong>" +
+        '<span class="sc-note">' + escapeHtml(s.note || "") + "</span>" +
+        '<span class="sc-elig">' + escapeHtml(s.eligibility || "") + "</span>" +
+        '<span class="sc-link">로그인 필요 · 바로가기 →</span>';
+      grid.appendChild(a);
     });
   }
 
@@ -249,6 +298,7 @@
   /* ---------------------------------------------------------- filters */
   function buildFilterChips() {
     renderChannelChips();
+    renderChipGroup($("#categoryFilter"), CATEGORY_ORDER, counts.category, state.categories);
     renderChipGroup($("#typeFilter"), TYPE_ORDER, counts.type, state.types);
     renderChipGroup($("#regionFilter"), REGION_ORDER, counts.region, state.regions);
 
@@ -266,7 +316,7 @@
     if (!wrap) return;
     wrap.innerHTML = "";
     // [전체] — 채널 필터를 하나도 고르지 않았을 때 활성. 누르면 채널 선택을 모두 해제한다.
-    var all = makeChip("", "전체", ALL.length, state.channels.size === 0);
+    var all = makeChip("", "전체", scopeBase().length, state.channels.size === 0);
     all.classList.add("chip-all");
     all.dataset.all = "1";
     all.setAttribute("aria-label", "전체 채널 보기");
@@ -307,7 +357,7 @@
     });
     var map = [
       ["#typeFilter", state.types],
-      ["#regionFilter", state.regions], ["#siteFilter", state.sources]
+      ["#regionFilter", state.regions], ["#siteFilter", state.sources], ["#categoryFilter", state.categories]
     ];
     map.forEach(function (pair) {
       $$(".chip", $(pair[0])).forEach(function (b) {
@@ -324,10 +374,12 @@
     state.sort = p.get("sort") || "deadline";
     if (!$("#sortSelect").querySelector('option[value="' + state.sort + '"]')) state.sort = "deadline";
     $("#sortSelect").value = state.sort;
-    ["ch", "type", "region", "site"].forEach(function (key) {
+    var view = p.get("view");
+    state.scope = (view === "global") ? "global" : "domestic";
+    ["ch", "type", "region", "site", "cat"].forEach(function (key) {
       var raw = p.get(key);
       if (!raw) return;
-      var set = { ch: state.channels, type: state.types, region: state.regions, site: state.sources }[key];
+      var set = { ch: state.channels, type: state.types, region: state.regions, site: state.sources, cat: state.categories }[key];
       raw.split(",").map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (v) {
         if (key === "ch") {
           var norm = normalizeChannel(v);
@@ -341,8 +393,10 @@
 
   function syncURL() {
     var p = new URLSearchParams();
+    if (state.scope === "global") p.set("view", "global");
     if (state.q) p.set("q", state.q);
     if (state.channels.size) p.set("ch", Array.from(state.channels).join(","));
+    if (state.categories.size) p.set("cat", Array.from(state.categories).join(","));
     if (state.types.size) p.set("type", Array.from(state.types).join(","));
     if (state.regions.size) p.set("region", Array.from(state.regions).join(","));
     if (state.sources.size) p.set("site", Array.from(state.sources).join(","));
@@ -385,6 +439,7 @@
       for (var k = 0; k < ty.length; k++) { if (state.types.has(ty[k])) { tyOk = true; break; } }
       if (!tyOk) return false;
     }
+    if (state.categories.size && !state.categories.has(item.category || "기타")) return false;
     if (!selectedRegionMatch(item)) return false;
     if (state.sources.size && !state.sources.has(item.source)) return false;
     return true;
@@ -416,7 +471,7 @@
   function apply(options) {
     options = options || {};
     var sortFn = SORTERS[state.sort] || SORTERS.deadline;
-    FILTERED = ALL.filter(matches);
+    FILTERED = scopeBase().filter(matches);
     FILTERED.sort(sortFn);
 
     var grid = $("#cardGrid");
@@ -446,9 +501,10 @@
 
   function updateSummary() {
     var el = $("#resultSummary");
+    var total = scopeBase().length;
     var html = '총 <strong>' + fmt(FILTERED.length) + "</strong>건";
     if (state.q) html += ' · 검색어 <span class="q">“' + escapeHtml(state.q) + '”</span>';
-    if (ALL.length !== FILTERED.length) html += ' <span class="result-of">/ 전체 ' + fmt(ALL.length) + "건</span>";
+    if (total !== FILTERED.length) html += ' <span class="result-of">/ 전체 ' + fmt(total) + "건</span>";
     el.innerHTML = html;
   }
 
@@ -463,14 +519,15 @@
     }
     if (state.q) add('검색어 "' + state.q + '"', "q", "");
     state.channels.forEach(function (v) { add("채널: " + channelLabel(v), "channels", v); });
+    state.categories.forEach(function (v) { add("카테고리: " + v, "categories", v); });
     state.types.forEach(function (v) { add("유형: " + v, "types", v); });
     state.regions.forEach(function (v) { add("지역: " + v, "regions", v); });
     state.sources.forEach(function (v) { add("사이트: " + (sourceNames[v] || v), "sources", v); });
   }
 
   function updateFilterToggleCount() {
-    var n = state.channels.size + state.types.size + state.regions.size + state.sources.size;
-    var map = [["types", state.types], ["regions", state.regions], ["sources", state.sources]];
+    var n = state.channels.size + state.types.size + state.regions.size + state.sources.size + state.categories.size;
+    var map = [["categories", state.categories], ["types", state.types], ["regions", state.regions], ["sources", state.sources]];
     map.forEach(function (pair) {
       var el = $('.fdrop-count[data-count="' + pair[0] + '"]');
       if (!el) return;
@@ -536,12 +593,24 @@
 
     var brandEl = $(".card-brand", node);
     var brand = brandOf(item);
+    if (brand && brand === String(item.title || "").trim()) brand = "";
     if (brand) { brandEl.textContent = brand; } else { brandEl.style.display = "none"; }
 
     var titleA = $(".card-title a", node);
     titleA.textContent = item.title;
     titleA.href = item.url;
-    titleA.setAttribute("title", item.title);
+    titleA.setAttribute("title", item.titleOriginal ? (item.title + " / " + item.titleOriginal) : item.title);
+
+    var origEl = $(".card-orig", node);
+    if (origEl) {
+      if (item.titleOriginal && item.titleOriginal !== item.title) {
+        origEl.textContent = item.titleOriginal;
+        origEl.hidden = false;
+        origEl.title = item.titleOriginal;
+      } else {
+        origEl.hidden = true;
+      }
+    }
 
     var offerEl = $(".card-offer", node);
     var offerText = (item.offer || "").trim();
@@ -579,6 +648,14 @@
       s.textContent = t;
       tagsWrap.appendChild(s);
     });
+    var rk = item.rewardKind;
+    var showRk = rk && (rk !== "제공형" || (item.channels || []).indexOf("샤오홍슈") !== -1 || item.lang === "en");
+    if (showRk) {
+      var rks = document.createElement("span");
+      rks.className = "rk-tag " + (REWARD_KIND_CLASS[rk] || "");
+      rks.textContent = rk;
+      tagsWrap.appendChild(rks);
+    }
     if (!tagsWrap.children.length) tagsWrap.style.display = "none";
 
     var regEl = $(".card-region", node);
@@ -733,9 +810,23 @@
     }
 
     bindFilterWrap("#channelFilter", "channels");
+    bindFilterWrap("#categoryFilter", "categories");
     bindFilterWrap("#typeFilter", "types");
     bindFilterWrap("#regionFilter", "regions");
     bindFilterWrap("#siteFilter", "sources");
+
+    $$(".scope-tab").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var sc = b.dataset.scope;
+        if (!sc || sc === state.scope) return;
+        state.scope = sc;
+        rendered = 0;
+        applyScopeUI();
+        computeCounts();
+        buildFilterChips();
+        apply();
+      });
+    });
 
     $("#sortSelect").addEventListener("change", function (e) {
       state.sort = e.target.value;
@@ -744,7 +835,7 @@
 
     function resetAll() {
       state.q = "";
-      state.channels.clear(); state.types.clear(); state.regions.clear(); state.sources.clear();
+      state.channels.clear(); state.types.clear(); state.regions.clear(); state.sources.clear(); state.categories.clear();
       searchInput.value = "";
       $("#sortSelect").value = state.sort = "deadline";
       apply();
@@ -805,6 +896,7 @@
   /* ------------------------------------------------------------- init */
   function init() {
     applyConfig();
+    renderShortcuts();
     // 광고 설정이 켜져 있을 때만 광고 슬롯을 화면에 노출한다.
     document.documentElement.classList.toggle("ads-on", adsActive());
     bindEvents();
