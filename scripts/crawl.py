@@ -52,6 +52,8 @@ CHANNEL_ORDER = ["블로그", "인스타그램", "릴스", "유튜브", "틱톡"
 TYPE_ORDER = ["방문형", "배송형", "기자단", "구매평", "기타"]
 CATEGORY_ORDER = ["뷰티", "패션", "맛집·카페", "헤어·뷰티샵", "숙박·여행", "건강·운동", "라이프·가전", "기타"]
 REWARD_KINDS = ["원고료 확정", "원고료 제안 가능", "제공형"]
+# reward 숫자의 단위 — 현금 원고료("원") · 포인트("P") · 제공내역 가치("가치")를 섞지 않는다.
+REWARD_UNITS = ["원", "P", "가치"]
 REGION_ORDER = ["서울", "경기", "인천", "부산", "대구", "대전", "광주", "울산", "세종",
                 "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주", "재택", "전국"]
 
@@ -173,6 +175,25 @@ def fmt_points(n):
     if n is None:
         return ""
     return f"{int(n):,}P"
+
+
+def reward_unit(reward_kind, reward, reward_text):
+    """reward 숫자의 의미를 단위로 분리한다.
+    - 제공형의 금액은 제품·서비스 가치 → "가치"
+    - 원고료 확정 중 표시 문자열에 P·포인트면 "P", 원이면 "원"
+    """
+    if not reward or reward <= 0:
+        return ""
+    if reward_kind == "제공형":
+        return "가치"
+    if reward_kind == "원고료 제안 가능":
+        return ""
+    rt = str(reward_text or "")
+    if "P" in rt or "포인트" in rt:
+        return "P"
+    if "원" in rt:
+        return "원"
+    return "P"
 
 
 def parse_deadline_text(text):
@@ -624,11 +645,13 @@ def mk(source, site, native_id, title, url, **kw):
     title = re.sub(r"\s+", " ", str(title or "")).strip()
     offer = re.sub(r"\s+", " ", str(kw.get("offer") or "")).strip()
     reward = kw.get("reward")
+    reward_text = kw.get("rewardText") or ""
     cat_hint = kw.get("cat_hint") or kw.get("category") or ""
     category = kw.get("category") if kw.get("category") in CATEGORY_ORDER else classify_category(title, offer, cat_hint)
     reward_kind = kw.get("rewardKind")
     if reward_kind not in REWARD_KINDS:
         reward_kind = "원고료 확정" if (reward or 0) > 0 else "제공형"
+    unit = reward_unit(reward_kind, reward, reward_text)
     item = {
         "id": f"{source}-{native_id}",
         "source": source,
@@ -641,7 +664,8 @@ def mk(source, site, native_id, title, url, **kw):
         "regions": uniq_keep_order(kw.get("regions") or [], REGION_ORDER),
         "district": kw.get("district") or "",
         "reward": reward,
-        "rewardText": kw.get("rewardText") or "",
+        "rewardText": reward_text,
+        "rewardUnit": unit,
         "offer": offer,
         "applicants": kw.get("applicants"),
         "recruit": kw.get("recruit"),

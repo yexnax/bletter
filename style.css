@@ -215,6 +215,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   text-transform: uppercase; color: var(--muted); margin-right: 2px;
 }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.filterbar-scroll { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
 .channel-chips { flex: 1 1 auto; min-width: 0; }
 .filterbar-tools { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 
@@ -229,6 +230,13 @@ ul { margin: 0; padding: 0; list-style: none; }
 .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--butter-100); font-weight: 700; }
 .chip[aria-pressed="true"] .count { color: var(--butter-300); }
 .chip[aria-pressed="true"]:hover { background: #3B332E; }
+.chip.is-zero:not([aria-pressed="true"]) { opacity: .45; }
+/* 원고료 확정만 빠른 토글 — 현금 원고료 배지와 같은 그린 계열 */
+.paid-toggle { border-color: #B9E2CE; background: #F2FAF6; color: #1F6B4A; }
+.paid-toggle .count { color: #4F8E70; }
+.paid-toggle[aria-pressed="true"] { background: #1F6B4A; border-color: #1F6B4A; color: #F2FBF5; }
+.paid-toggle[aria-pressed="true"] .count { color: #B9E2CE; }
+.paid-toggle[aria-pressed="true"]:hover { background: #185A3D; }
 
 .fdrop { position: relative; }
 .fdrop > summary {
@@ -365,18 +373,36 @@ html:not(.ads-on) .ad-slot { display: none; }
   font-size: 12px; color: var(--muted); font-weight: 500; line-height: 1.4;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.card-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin-top: auto; padding-top: 8px; }
+.card-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-top: auto; padding-top: 8px; }
+.card-meta-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; min-width: 0; }
+/* 돈의 의미를 색·라벨로 분리: 현금 원고료(그린) · 포인트(앰버) · 제공 가치(그레이) · 제공형(중립) */
 .card-reward {
-  font-family: var(--font-en); font-size: 16.5px; font-weight: 700; letter-spacing: -.01em; color: var(--ink);
-  white-space: nowrap; line-height: 1.25;
-  background: linear-gradient(180deg, transparent 64%, var(--butter-200) 64%);
-  padding: 0 2px;
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 13px; font-weight: 800; line-height: 1.25; letter-spacing: -.01em;
+  padding: 3px 8px 3px 4px; border-radius: 8px; border: 1px solid transparent; white-space: nowrap;
 }
-.card-reward.is-soft {
-  font-family: var(--font); font-size: 12px; font-weight: 700; color: var(--ink-2); background: var(--butter-100);
-  padding: 3px 8px; border-radius: 6px;
+.card-reward .rw-label { font-size: 10.5px; font-weight: 800; letter-spacing: 0; padding: 1px 5px; border-radius: 5px; line-height: 1.35; }
+.card-reward .rw-amount { font-family: var(--font-en); font-weight: 700; letter-spacing: -.01em; }
+.card-reward.rw-cash { background: #E7F5EE; border-color: #B9E2CE; color: #14532D; }
+.card-reward.rw-cash .rw-label { background: #1F6B4A; color: #F2FBF5; }
+.card-reward.rw-point { background: #FFF3D6; border-color: #F1D59E; color: #7A4E00; }
+.card-reward.rw-point .rw-label { background: #B45309; color: #FFF8E7; }
+.card-reward.rw-value { background: #F3F0EA; border-color: #E2DBCC; color: #6A6157; }
+.card-reward.rw-value .rw-label { background: #8A7F72; color: #FFFDF2; }
+.card-reward.rw-gift {
+  font-size: 11.5px; font-weight: 700; color: #6A6157; background: #F6F2EA; border-color: #E2DBCC;
+  padding: 2px 7px; border-radius: var(--pill);
 }
 .card-reward:empty { display: none; }
+/* 경쟁률 = 신청 ÷ 모집 (낮을수록 유리 — ≤3:1 은 은은한 그린) */
+.card-ratio {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 11px; font-weight: 700; color: var(--ink-2);
+  background: #F6F1E4; border: 1px solid var(--line); border-radius: var(--pill);
+  padding: 2px 7px; white-space: nowrap; line-height: 1.3;
+}
+.card-ratio b { font-family: var(--font-en); font-weight: 800; letter-spacing: -.01em; }
+.card-ratio.is-low { background: #E7F5EE; border-color: #B9E2CE; color: #1F6B4A; }
 .card-stat { font-size: 11.5px; font-weight: 600; color: var(--muted-2); white-space: nowrap; }
 .card-stat b { color: var(--ink-2); font-weight: 700; }
 .card-stat:empty { display: none; }
@@ -492,11 +518,15 @@ html:not(.ads-on) .ad-slot { display: none; }
   .quick-keywords { gap: 5px; }
   .quick-keywords button { font-size: 11.5px; padding: 5px 10px; }
   .fb-label { display: none; }
-  .filterbar-inner { padding-top: 8px; padding-bottom: 8px; gap: 6px; }
-  .channel-chips { flex: 1 1 100%; gap: 5px; }
+  .filterbar-inner { padding-top: 6px; padding-bottom: 6px; gap: 5px; }
+  /* 모바일 필터 바 슬림화 — 채널 줄은 한 줄 가로 스크롤, 도구 줄은 별도 한 줄 */
+  .filterbar-scroll { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; gap: 5px; padding-bottom: 1px; }
+  .filterbar-scroll::-webkit-scrollbar { display: none; }
+  .channel-chips { flex: 0 0 auto; flex-wrap: nowrap; gap: 5px; }
+  .channel-chips .chip, .paid-toggle { flex: none; }
   .chip, .fdrop > summary { font-size: 11.5px; padding: 5px 9px; gap: 3px; }
   .chip .count { font-size: 10px; }
-  .filterbar-tools { margin-left: 0; width: 100%; }
+  .filterbar-tools { margin-left: 0; width: 100%; gap: 5px; }
   .fdrop { position: static; }
   .fdrop-panel { left: 14px; right: 14px; width: auto; max-width: none; top: calc(100% + 6px); }
   .text-btn { margin-left: auto; }
@@ -515,10 +545,11 @@ html:not(.ads-on) .ad-slot { display: none; }
   .card-title { font-size: 11.5px; line-height: 1.3; letter-spacing: -.015em; }
   .card-offer { font-size: 9.5px; line-height: 1.35; }
   .card-meta { flex-wrap: wrap; gap: 2px 5px; padding-top: 5px; }
-  .card-reward { font-size: 12.5px; padding: 0 1px; }
-  .card-reward.is-soft { font-size: 9px; padding: 1px 4px; border-radius: 4px; }
-  .card-stat { font-size: 9px; }
-  .card-foot { flex-wrap: wrap; padding-top: 5px; margin-top: 1px; gap: 3px 4px; }
+  .card-reward { font-size: 10px; padding: 2px 4px 2px 3px; gap: 3px; border-radius: 6px; }
+  .card-reward .rw-label { font-size: 8px; padding: 0 3px; }
+  .card-reward.rw-gift { font-size: 8.5px; padding: 1px 5px; }
+  .card-ratio { font-size: 8.5px; padding: 1px 4px; }
+  .card-stat { font-size: 9px; }  .card-foot { flex-wrap: wrap; padding-top: 5px; margin-top: 1px; gap: 3px 4px; }
   .card-tags { gap: 3px; }
   .ch-tag { font-size: 8.5px; padding: 1.5px 5px 1.5px 4px; gap: 3px; }
   .ch-tag::before { width: 4px; height: 4px; }
@@ -530,14 +561,43 @@ html:not(.ads-on) .ad-slot { display: none; }
   .footer-inner { grid-template-columns: 1fr; gap: 20px; }
   .site-footer { padding: 34px 0 20px; }
 }
+@media (max-width: 640px) {
+  .chip, .fdrop > summary { padding: 4px 8px; }
+  /* 모바일(360~640px): 카드 2열 — 제목·금액·경쟁률·마감일이 잘리지 않는 크기로 */
+  .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
+  .card { border-radius: 14px; }
+  .card-body { padding: 9px 9px 11px; gap: 3px; }
+  .card-brand { font-size: 9.5px; letter-spacing: .03em; }
+  .card-title { font-size: 13.5px; line-height: 1.34; }
+  .card-offer { font-size: 11px; line-height: 1.4; }
+  .card-orig { font-size: 9.5px; }
+  .card-meta { gap: 3px 5px; padding-top: 6px; }
+  .card-meta-main { gap: 4px; }
+  .card-reward { font-size: 12.5px; padding: 3px 7px 3px 4px; gap: 4px; }
+  .card-reward .rw-label { font-size: 9.5px; padding: 1px 4px; }
+  .card-reward.rw-gift { font-size: 10.5px; padding: 2px 6px; }
+  .card-ratio { font-size: 10px; padding: 2px 6px; }
+  .card-stat { font-size: 10px; }
+  .card-foot { padding-top: 6px; gap: 3px 5px; }
+  .ch-tag { font-size: 9.5px; padding: 2px 6px 2px 5px; }
+  .type-tag, .card-region { font-size: 9.5px; }
+  .thumb-top { left: 7px; top: 7px; right: 7px; gap: 4px; }
+  .thumb-dday { font-size: 10px; padding: 3px 7px; }
+  .thumb-site { font-size: 9px; padding: 3px 7px; }
+  .rk-tag { font-size: 9.5px; padding: 2px 6px; }
+}
 @media (max-width: 380px) {
-  /* 360px대에서도 3열 유지 — 여백을 조금 더 줄여 카드 폭 확보 */
+  /* 360px대에서도 2열 유지 — 여백을 조금 더 줄여 카드 폭 확보 */
   .container { padding-left: 11px; padding-right: 11px; }
-  .card-grid { gap: 10px 5px; }
-  .card-body { padding: 6px 6px 7px; }
-  .card-title { font-size: 11px; }
-  .thumb-dday { font-size: 8px; padding: 2px 4px; }
-  .thumb-site { font-size: 7.5px; padding: 2px 4px; }
+  .card-grid { gap: 10px 7px; }
+  .card-body { padding: 8px 8px 9px; }
+  .card-title { font-size: 12.5px; }
+  .card-reward { font-size: 11.5px; padding: 2px 6px 2px 3px; gap: 3px; }
+  .card-reward .rw-label { font-size: 9px; padding: 1px 3px; }
+  .card-ratio { font-size: 9.5px; padding: 2px 5px; }
+  .card-stat { font-size: 9.5px; }
+  .thumb-dday { font-size: 9px; padding: 2px 5px; }
+  .thumb-site { font-size: 8.5px; padding: 2px 5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -104,7 +104,10 @@
   <div class="filterbar" id="filterBar" aria-label="필터 바">
     <div class="container filterbar-inner">
       <span class="fb-label" aria-hidden="true">Filter</span>
-      <div class="chips channel-chips" id="channelFilter" role="group" aria-label="채널 필터"></div>
+      <div class="filterbar-scroll">
+        <button type="button" class="chip paid-toggle" id="paidToggle" aria-pressed="false" title="원고료가 확정된 유료 캠페인만 보기">원고료 확정만 <span class="count" id="paidCount">0</span></button>
+        <div class="chips channel-chips" id="channelFilter" role="group" aria-label="채널 필터"></div>
+      </div>
       <div class="filterbar-tools">
         <details class="fdrop">
           <summary>카테고리<span class="fdrop-count" data-count="categories" hidden>0</span></summary>
@@ -169,6 +172,8 @@
             <option value="deadline">마감임박순</option>
             <option value="popular">인기순</option>
             <option value="latest">최신순</option>
+            <option value="ratio">경쟁률 낮은순</option>
+            <option value="cash">원고료 높은순</option>
             <option value="reward">포인트 높은순</option>
           </select>
         </div>
@@ -246,7 +251,10 @@
         <p class="card-orig" hidden></p>
         <p class="card-offer"></p>
         <div class="card-meta">
-          <span class="card-reward"></span>
+          <div class="card-meta-main">
+            <span class="card-reward"></span>
+            <span class="card-ratio" hidden></span>
+          </div>
           <span class="card-stat"></span>
         </div>
         <div class="card-foot">

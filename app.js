@@ -88,12 +88,70 @@
     regions: new Set(),
     sources: new Set(),
     categories: new Set(),
+    paidOnly: false,     // 원고료 확정(유료) 캠페인만 보기
     sort: "deadline"
   };
+
+  var generatedAtDate = null;
 
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
   var fmt = function (n) { return (n == null || isNaN(n)) ? "" : Number(n).toLocaleString("ko-KR"); };
+
+  /* ---------------------------------------------------------- money --- */
+  // reward 숫자의 의미 분리: 현금 원고료("원") · 포인트("P") · 제공내역 가치("가치") · 없음("")
+  function rewardUnitOf(item) {
+    if (item.rewardUnit != null) return item.rewardUnit;
+    var r = item.reward || 0;
+    if (r <= 0) return "";
+    if (item.rewardKind === "제공형") return "가치";
+    if (item.rewardKind === "원고료 제안 가능") return "";
+    var rt = String(item.rewardText || "");
+    if (/P|포인트/.test(rt)) return "P";
+    if (/원/.test(rt)) return "원";
+    return "P";
+  }
+  // 50000 → "5만 원" / 55000 → "5만 5,000원" / 8000 → "8,000원"
+  function fmtWon(n) {
+    n = Math.round(Number(n) || 0);
+    if (n >= 10000) {
+      var man = Math.floor(n / 10000), rest = n % 10000;
+      return rest ? man + "만 " + fmt(rest) + "원" : man + "만 원";
+    }
+    return fmt(n) + "원";
+  }
+  // 450000 → "45만 P" / 19800 → "1만 9,800P" / 1000 → "1,000P"
+  function fmtPoint(n) {
+    n = Math.round(Number(n) || 0);
+    if (n >= 10000) {
+      var man = Math.floor(n / 10000), rest = n % 10000;
+      return rest ? man + "만 " + fmt(rest) + "P" : man + "만 P";
+    }
+    return fmt(n) + "P";
+  }
+  // 경쟁률 = 신청자 ÷ 모집인원 (둘 다 양수일 때만)
+  function ratioOf(item) {
+    var ap = item.applicants, rc = item.recruit;
+    if (ap == null || rc == null) return null;
+    if (!(ap > 0) || !(rc > 0)) return null;
+    return ap / rc;
+  }
+  function fmtRatio(r) {
+    if (r < 0.1) return "<0.1";
+    return r < 10 ? r.toFixed(1) : String(Math.round(r));
+  }
+  function relativeTime(date) {
+    if (!date || isNaN(date.getTime())) return "";
+    var diff = Date.now() - date.getTime();
+    if (diff < 0) diff = 0;
+    var min = Math.floor(diff / 60000);
+    if (min < 1) return "방금 전";
+    if (min < 60) return min + "분 전";
+    var hr = Math.floor(min / 60), m = min % 60;
+    if (hr < 24) return m ? hr + "시간 " + m + "분 전" : hr + "시간 전";
+    var d = Math.floor(hr / 24), h = hr % 24;
+    return h ? d + "일 " + h + "시간 전" : d + "일 전";
+  }
 
   /* ---------------------------------------------------------- date --- */
   function kstTodayStr() {
@@ -289,9 +347,21 @@
     if (statTotalEl) statTotalEl.textContent = fmt(ALL.length);
     try {
       var when = new Date(data.generatedAt);
+      generatedAtDate = isNaN(when.getTime()) ? null : when;
       var label = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul" }).format(when);
       var footerMetaEl = $("#footerMeta");
-      if (footerMetaEl) footerMetaEl.textContent = "데이터 기준: " + label;
+      if (footerMetaEl) {
+        var ago = relativeTime(generatedAtDate);
+        footerMetaEl.innerHTML = "데이터 기준: " + escapeHtml(label) +
+          (ago ? ' · <span id="footerAgo">' + escapeHtml(ago) + "</span>" : "") +
+          " · 하루 4회 자동 갱신";
+      }
+      if (!updateStats._timer) {
+        updateStats._timer = setInterval(function () {
+          var agoEl = $("#footerAgo");
+          if (agoEl && generatedAtDate) agoEl.textContent = relativeTime(generatedAtDate);
+        }, 30000);
+      }
     } catch (e) { /* noop */ }
   }
 
@@ -364,6 +434,55 @@
         b.setAttribute("aria-pressed", pair[1].has(b.dataset.value) ? "true" : "false");
       });
     });
+    var paidToggle = $("#paidToggle");
+    if (paidToggle) paidToggle.setAttribute("aria-pressed", state.paidOnly ? "true" : "false");
+  }
+
+  // 필터 칩 숫자(facet counts): 자기 그룹의 선택만 빼고 나머지 현재 조건(검색어·뷰·다른 필터)을
+  // 모두 적용한 실제 결과 건수. 클릭했을 때 나오는 결과 수와 100% 일치한다.
+  function applyFacetCounts() {
+    var base = scopeBase();
+    var facets = { channel: {}, type: {}, region: {}, source: {}, category: {}, paid: 0, channelAll: 0 };
+    // 칩으로 존재하는 모든 지역 값 (스코프 전체 기준)
+    var regionChipValues = Object.keys(counts.region || {});
+    state.regions.forEach(function (r) { if (regionChipValues.indexOf(r) === -1) regionChipValues.push(r); });
+    base.forEach(function (c) {
+      if (matches(c, "channels")) {
+        facets.channelAll++;
+        (c.channels || []).forEach(function (v) { facets.channel[v] = (facets.channel[v] || 0) + 1; });
+      }
+      if (matches(c, "types")) (c.types || []).forEach(function (v) { facets.type[v] = (facets.type[v] || 0) + 1; });
+      if (matches(c, "categories") && c.category) facets.category[c.category] = (facets.category[c.category] || 0) + 1;
+      if (matches(c, "regions")) {
+        // 지역은 '전국' 캠페인이 다른 지역 칩에도 잡히므로(selectedRegionMatch) 칩별로 같은 규칙으로 센다.
+        regionChipValues.forEach(function (r) { if (regionMatches(c, r)) facets.region[r] = (facets.region[r] || 0) + 1; });
+      }
+      if (matches(c, "sources") && c.source) facets.source[c.source] = (facets.source[c.source] || 0) + 1;
+      if (matches(c, "paidOnly") && c.rewardKind === "원고료 확정") facets.paid++;
+    });
+
+    function setCounts(wrapSel, map, allVal) {
+      var wrap = $(wrapSel);
+      if (!wrap) return;
+      $$(".chip", wrap).forEach(function (b) {
+        var n = b.dataset.all === "1" ? allVal : (map[b.dataset.value] || 0);
+        var cEl = $(".count", b);
+        if (cEl) cEl.textContent = fmt(n);
+        b.classList.toggle("is-zero", n === 0);
+      });
+    }
+    setCounts("#channelFilter", facets.channel, facets.channelAll);
+    setCounts("#categoryFilter", facets.category);
+    setCounts("#typeFilter", facets.type);
+    setCounts("#regionFilter", facets.region);
+    setCounts("#siteFilter", facets.source);
+
+    var paidToggle = $("#paidToggle");
+    if (paidToggle) {
+      var pc = $("#paidCount");
+      if (pc) pc.textContent = fmt(facets.paid);
+      paidToggle.classList.toggle("is-zero", facets.paid === 0);
+    }
   }
 
   /* ---------------------------------------------------- URL <-> state */
@@ -376,6 +495,7 @@
     $("#sortSelect").value = state.sort;
     var view = p.get("view");
     state.scope = (view === "global") ? "global" : "domestic";
+    state.paidOnly = p.get("paid") === "1";
     ["ch", "type", "region", "site", "cat"].forEach(function (key) {
       var raw = p.get(key);
       if (!raw) return;
@@ -400,6 +520,7 @@
     if (state.types.size) p.set("type", Array.from(state.types).join(","));
     if (state.regions.size) p.set("region", Array.from(state.regions).join(","));
     if (state.sources.size) p.set("site", Array.from(state.sources).join(","));
+    if (state.paidOnly) p.set("paid", "1");
     if (state.sort && state.sort !== "deadline") p.set("sort", state.sort);
     var qs = p.toString();
     var newUrl = location.pathname + (qs ? "?" + qs : "") + location.hash;
@@ -407,41 +528,54 @@
   }
 
   /* ---------------------------------------------------------- filter */
+  function regionMatches(item, r) {
+    var regs = item.regions || [];
+    if (regs.indexOf(r) !== -1) return true;
+    if (r !== "전국" && r !== "재택" && regs.indexOf("전국") !== -1) return true;
+    return false;
+  }
   function selectedRegionMatch(item) {
     if (!state.regions.size) return true;
-    var itemRegs = item.regions || [];
     var sel = Array.from(state.regions);
-    var hasNationwide = itemRegs.indexOf("전국") !== -1;
     for (var i = 0; i < sel.length; i++) {
-      var r = sel[i];
-      if (itemRegs.indexOf(r) !== -1) return true;
-      if (hasNationwide && r !== "전국" && r !== "재택") return true;
+      if (regionMatches(item, sel[i])) return true;
     }
     return false;
   }
 
-  function matches(item) {
+  var qTokenCache = { q: null, tokens: [] };
+  function queryTokens() {
+    if (qTokenCache.q !== state.q) {
+      qTokenCache.q = state.q;
+      qTokenCache.tokens = state.q ? state.q.toLowerCase().split(/\s+/).filter(Boolean) : [];
+    }
+    return qTokenCache.tokens;
+  }
+
+  // skip: facet 계산할 때 자기 자신 그룹의 선택을 빼기 위한 키("channels"·"types"·"categories"·"regions"·"sources"·"paidOnly")
+  function matches(item, skip) {
     if (state.q) {
-      var tokens = state.q.toLowerCase().split(/\s+/).filter(Boolean);
+      var tokens = queryTokens();
       for (var i = 0; i < tokens.length; i++) {
         if (item._hay.indexOf(tokens[i]) === -1) return false;
       }
     }
-    if (state.channels.size) {
+    if (skip !== "channels" && state.channels.size) {
       var ch = item.channels || [];
       var chOk = false;
       for (var j = 0; j < ch.length; j++) { if (state.channels.has(ch[j])) { chOk = true; break; } }
       if (!chOk) return false;
     }
-    if (state.types.size) {
+    if (skip !== "types" && state.types.size) {
       var ty = item.types || [];
       var tyOk = false;
       for (var k = 0; k < ty.length; k++) { if (state.types.has(ty[k])) { tyOk = true; break; } }
       if (!tyOk) return false;
     }
-    if (state.categories.size && !state.categories.has(item.category || "기타")) return false;
-    if (!selectedRegionMatch(item)) return false;
-    if (state.sources.size && !state.sources.has(item.source)) return false;
+    if (skip !== "categories" && state.categories.size && !state.categories.has(item.category || "기타")) return false;
+    if (skip !== "regions" && !selectedRegionMatch(item)) return false;
+    if (skip !== "sources" && state.sources.size && !state.sources.has(item.source)) return false;
+    if (skip !== "paidOnly" && state.paidOnly && item.rewardKind !== "원고료 확정") return false;
     return true;
   }
 
@@ -455,6 +589,9 @@
     var rc = item.recruit || 0;
     return ap + (rc > 0 ? Math.min(ap / rc, 300) : 0);
   }
+  function unitReward(item, unit) {
+    return rewardUnitOf(item) === unit ? (item.reward || 0) : -1;
+  }
   var SORTERS = {
     deadline: function (a, b) { return cmpDeadline(a, b) || (popularity(b) - popularity(a)) || ((b.reward || 0) - (a.reward || 0)); },
     popular: function (a, b) { return (popularity(b) - popularity(a)) || ((b.reward || 0) - (a.reward || 0)) || cmpDeadline(a, b); },
@@ -464,14 +601,34 @@
       if (a._idNum !== b._idNum) return b._idNum - a._idNum;
       return cmpDeadline(a, b);
     },
-    reward: function (a, b) { return ((b.reward || 0) - (a.reward || 0)) || (popularity(b) - popularity(a)) || cmpDeadline(a, b); }
+    // 경쟁률 낮은순 — 신청·모집 숫자가 없는 건은 맨 뒤로
+    ratio: function (a, b) {
+      var ra = ratioOf(a), rb = ratioOf(b);
+      if (ra == null && rb == null) return (popularity(b) - popularity(a)) || cmpDeadline(a, b);
+      if (ra == null) return 1;
+      if (rb == null) return -1;
+      if (ra !== rb) return ra - rb;
+      return cmpDeadline(a, b);
+    },
+    // 원고료(현금) 높은순 — 현금 원고료가 아닌 건은 맨 뒤로
+    cash: function (a, b) {
+      var ra = unitReward(a, "원"), rb = unitReward(b, "원");
+      if (ra !== rb) return rb - ra;
+      return (popularity(b) - popularity(a)) || cmpDeadline(a, b);
+    },
+    // 포인트 높은순 — 포인트 리워드가 아닌 건은 맨 뒤로
+    reward: function (a, b) {
+      var ra = unitReward(a, "P"), rb = unitReward(b, "P");
+      if (ra !== rb) return rb - ra;
+      return (popularity(b) - popularity(a)) || cmpDeadline(a, b);
+    }
   };
 
   /* ---------------------------------------------------------- render */
   function apply(options) {
     options = options || {};
     var sortFn = SORTERS[state.sort] || SORTERS.deadline;
-    FILTERED = scopeBase().filter(matches);
+    FILTERED = scopeBase().filter(function (c) { return matches(c); });
     FILTERED.sort(sortFn);
 
     var grid = $("#cardGrid");
@@ -479,6 +636,7 @@
     rendered = 0;
     syncURL();
     syncChipStates();
+    applyFacetCounts();
     updateSummary();
     renderActiveFilters();
     updateFilterToggleCount();
@@ -518,6 +676,7 @@
       wrap.appendChild(chip);
     }
     if (state.q) add('검색어 "' + state.q + '"', "q", "");
+    if (state.paidOnly) add("원고료 확정만", "paidOnly", "1");
     state.channels.forEach(function (v) { add("채널: " + channelLabel(v), "channels", v); });
     state.categories.forEach(function (v) { add("카테고리: " + v, "categories", v); });
     state.types.forEach(function (v) { add("유형: " + v, "types", v); });
@@ -526,7 +685,7 @@
   }
 
   function updateFilterToggleCount() {
-    var n = state.channels.size + state.types.size + state.regions.size + state.sources.size + state.categories.size;
+    var n = state.channels.size + state.types.size + state.regions.size + state.sources.size + state.categories.size + (state.paidOnly ? 1 : 0);
     var map = [["categories", state.categories], ["types", state.types], ["regions", state.regions], ["sources", state.sources]];
     map.forEach(function (pair) {
       var el = $('.fdrop-count[data-count="' + pair[0] + '"]');
@@ -617,16 +776,39 @@
     var dupOffer = !offerText || offerText === item.title || item.title.indexOf(offerText) !== -1 || offerText === brand;
     if (!dupOffer) { offerEl.textContent = offerText; } else { offerEl.style.display = "none"; }
 
+    // 돈의 의미를 분리해 표기: 원고료(현금 원) · 포인트(P) · 제공내역 가치 · 제공형
+    var rk = item.rewardKind;
+    var showRk = rk && (rk !== "제공형" || (item.channels || []).indexOf("샤오홍슈") !== -1 || item.lang === "en");
     var rewardEl = $(".card-reward", node);
-    var rt = String(item.rewardText || "").trim();
-    var zeroReward = /^0\s*(P|원|pt|포인트)?$/i.test(rt);
-    if ((item.reward || 0) > 0) {
-      rewardEl.textContent = (rt && !zeroReward) ? rt : fmt(item.reward) + "P";
-    } else if (rt && !zeroReward) {
-      rewardEl.textContent = rt;
-      rewardEl.classList.add("is-soft");
+    var rw = item.reward || 0;
+    var unit = rewardUnitOf(item);
+    if (rw > 0 && unit === "원") {
+      rewardEl.classList.add("rw-cash");
+      rewardEl.innerHTML = '<span class="rw-label">원고료</span><span class="rw-amount">' + escapeHtml(fmtWon(rw)) + "</span>";
+    } else if (rw > 0 && unit === "P") {
+      rewardEl.classList.add("rw-point");
+      rewardEl.innerHTML = '<span class="rw-label">포인트</span><span class="rw-amount">' + escapeHtml(fmtPoint(rw)) + "</span>";
+    } else if (rw > 0 && unit === "가치") {
+      rewardEl.classList.add("rw-value");
+      rewardEl.innerHTML = '<span class="rw-label">제공</span><span class="rw-amount">' + escapeHtml(fmtWon(rw)) + " 상당</span>";
+    } else if (rk === "제공형" && !showRk) {
+      rewardEl.classList.add("rw-gift");
+      rewardEl.textContent = "제공형";
     } else {
       rewardEl.style.display = "none";
+    }
+
+    var ratioEl = $(".card-ratio", node);
+    var ratio = ratioOf(item);
+    if (ratioEl) {
+      if (ratio != null) {
+        ratioEl.hidden = false;
+        ratioEl.classList.toggle("is-low", ratio <= 3);
+        ratioEl.innerHTML = '경쟁률 <b>' + escapeHtml(fmtRatio(ratio)) + ":1</b>";
+        ratioEl.title = "신청 " + fmt(item.applicants) + " / 모집 " + fmt(item.recruit) + " 기준";
+      } else {
+        ratioEl.hidden = true;
+      }
     }
 
     var statEl = $(".card-stat", node);
@@ -648,8 +830,6 @@
       s.textContent = t;
       tagsWrap.appendChild(s);
     });
-    var rk = item.rewardKind;
-    var showRk = rk && (rk !== "제공형" || (item.channels || []).indexOf("샤오홍슈") !== -1 || item.lang === "en");
     if (showRk) {
       var rks = document.createElement("span");
       rks.className = "rk-tag " + (REWARD_KIND_CLASS[rk] || "");
@@ -815,6 +995,14 @@
     bindFilterWrap("#regionFilter", "regions");
     bindFilterWrap("#siteFilter", "sources");
 
+    var paidToggle = $("#paidToggle");
+    if (paidToggle) {
+      paidToggle.addEventListener("click", function () {
+        state.paidOnly = !state.paidOnly;
+        apply();
+      });
+    }
+
     $$(".scope-tab").forEach(function (b) {
       b.addEventListener("click", function () {
         var sc = b.dataset.scope;
@@ -836,6 +1024,7 @@
     function resetAll() {
       state.q = "";
       state.channels.clear(); state.types.clear(); state.regions.clear(); state.sources.clear(); state.categories.clear();
+      state.paidOnly = false;
       searchInput.value = "";
       $("#sortSelect").value = state.sort = "deadline";
       apply();
@@ -853,6 +1042,7 @@
       if (!btn) return;
       var g = btn.dataset.group, v = btn.dataset.value;
       if (g === "q") { state.q = ""; searchInput.value = ""; }
+      else if (g === "paidOnly") { state.paidOnly = false; }
       else if (state[g]) state[g].delete(v);
       apply();
     });

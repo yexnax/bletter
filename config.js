@@ -7,7 +7,7 @@ window.SITE_CONFIG = {
   tagline: "크리에이터를 위한 협업·콜라보 레터",
   headerTagline: "크리에이터 협업·콜라보 레터",
   description: "리뷰노트·링블·디너의여왕·아싸뷰·브랜더진·인포크딜 등 국내 크리에이터·인플루언서 협업·협찬 캠페인과 샤오홍슈·글로벌 협업 캠페인을 한 번에 검색하는 무료 레터",
-  contactEmail: "",              // 문의·광고 제휴 이메일 (비워 두면 문의 문구 숨김)
+  contactEmail: "ye@yexna.kr",              // 문의·광고 제휴 이메일 (비워 두면 문의 문구 숨김)
   dataUrl: "./data/campaigns.json",
 
   // 검색창 아래 추천 키워드 — 비워 두면 .quick-row 영역 자체가 숨겨진다.

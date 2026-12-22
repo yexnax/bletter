@@ -17,11 +17,12 @@ VALID_CHANNELS = {"블로그", "인스타그램", "릴스", "유튜브", "틱톡
 VALID_TYPES = {"방문형", "배송형", "기자단", "구매평", "기타"}
 VALID_CATEGORIES = {"뷰티", "패션", "맛집·카페", "헤어·뷰티샵", "숙박·여행", "건강·운동", "라이프·가전", "기타"}
 VALID_REWARD_KINDS = {"원고료 확정", "원고료 제안 가능", "제공형"}
+VALID_REWARD_UNITS = {"", "원", "P", "가치"}
 VALID_LANGS = {"ko", "en"}
 VALID_REGIONS = {"서울", "경기", "인천", "부산", "대구", "대전", "광주", "울산", "세종",
                  "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주", "재택", "전국"}
 REQUIRED = ["id", "source", "site", "title", "url", "channels", "types", "regions",
-            "reward", "rewardText", "offer", "applicants", "recruit", "deadline", "alwaysOpen", "firstSeen",
+            "reward", "rewardText", "rewardUnit", "offer", "applicants", "recruit", "deadline", "alwaysOpen", "firstSeen",
             "category", "rewardKind", "lang"]
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -74,6 +75,10 @@ def main():
             cat[it["category"]] += 1
         if it.get("rewardKind") not in VALID_REWARD_KINDS:
             errors.append(f"{tag}: invalid rewardKind {it.get('rewardKind')!r}")
+        if it.get("rewardUnit") not in VALID_REWARD_UNITS:
+            errors.append(f"{tag}: invalid rewardUnit {it.get('rewardUnit')!r}")
+        if (it.get("reward") or 0) > 0 and not it.get("rewardUnit"):
+            errors.append(f"{tag}: reward>0 but rewardUnit is empty")
         if it.get("lang") not in VALID_LANGS:
             errors.append(f"{tag}: invalid lang {it.get('lang')!r}")
         dl = it.get("deadline")
