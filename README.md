@@ -102,42 +102,47 @@ review-aggregator/
 
 ---
 
-## 4. 수집 현황 (2026-12-22 20:28 실행 결과 · 2,839건)
+## 4. 수집 현황 (2026-12-23 01:03 실행 결과 · 8,430건)
 
 | 사이트 | key | 수집 방식 | 수집 건수 | 포인트/원고료 | 비고 |
 | --- | --- | --- | ---: | --- | --- |
+| 포포몬 | `popomon` | 공개 JSON API `/api_p/campaign/fetch_getcampaignlist` (방문·배송·기자단·구매평 4종, 12건씩) | 4,406 | 원고료 최대 180,000P | robots: `/campaign` 페이지 금지·`/api_p` 허용. 원고료 230건 + 제공가치 |
+| 스타일씨 | `stylec` | 공개 API `api2.stylec.co.kr:6439/v1/trial?count=50` | 1,199 | 최대 279,000P (추가지급 +110,000C) | 비표준 포트(6439) — GitHub Actions 러너에서 수집 |
 | 디너의여왕 | `dinnerqueen` | SSR 목록 + `/taste/taste_list` (JSON 안 HTML) | 720 | ~50,000P | 지역·릴스/클립·신청/모집 포함 |
-| 아싸뷰 | `assaview` | 공개 JSON `campaign_list.php?json=list` | 447 | ~153,800P | `cp_is_open=true`만 |
-| 태그바이 | `tagby` | 공개 JSON API 목록(`tagby.io/api/tagby/campaign/list/biz`, `X-Api-Version: v2`) + 상세(`/api/sync/campaign/info/public/`) | 422 | 현금 리워드 ~450,000P | 로그인 없음. 자체 캠페인만(외부 연동 `is_external` 제외), 상시 114건 포함 |
+| 아싸뷰 | `assaview` | 공개 JSON `campaign_list.php?json=list` | 427 | ~153,800P | `cp_is_open=true`만 |
+| 태그바이 | `tagby` | 공개 JSON API 목록(`tagby.io/api/tagby/campaign/list/biz`, `X-Api-Version: v2`) + 상세(`/api/sync/campaign/info/public/`) | 386 | 현금 리워드 ~450,000P | 로그인 없음. 자체 캠페인만(외부 연동 `is_external` 제외), 상시 포함 |
 | 리뷰노트 | `reviewnote` | 공개 JSON API `/api/v2/campaigns?page=N&channel=…` | 372 | 0~130,000P | 채널 8종 순회, `status=SELECT`만 |
-| 링블 | `ringble` | Next.js SSR 카테고리 4종(`832/829/1048/834`) | 270 | ~198,000P | 유형·채널·포인트·신청/모집 |
-| 위뷰 (WE:U) | `weu` | SSR 카드 파싱(`weu.kr/ko-kr/campaignlist?page=N`, 누적 렌더링) | 139 | 0P (일부 +10,000P) | 방문형 추첨 위주, 원고료 기자단 2건 |
-| 브랜더진 | `brandazine` | SSR 목록 + 상세 | 105 | ~500,000원 | 협업비·채널·마감일 |
+| 링블 | `ringble` | Next.js SSR 카테고리 5종(`832/829/1048/834/1015`) | 263 | ~200,000P | 2026-12-23 인스타 카테고리(1015) 추가 |
+| 위뷰 (WE:U) | `weu` | SSR 카드 파싱(`weu.kr/ko-kr/campaignlist?page=N`, 누적 렌더링) | 130 | 0P (일부 +10,000P) | 방문형 추첨 위주, 원고료 기자단 2건 |
+| 브랜더진 | `brandazine` | SSR 목록 + 상세 | 96 | ~500,000원 | 협업비·채널·마감일 |
 | 블로그랩 | `bloglab` | 공개 JSON `campaign_list.php?json=list` | 56 | ~50,000P | 상시모집 포함 |
-| 위리뷰 | `wereview` | 공개 검색 API `POST wereview.fun/api/campaign/search` (`campaignStatus=APPLY`) | 40 | ~149,000원 | 릴스·숏폼 원고료 캠페인, 매장 주소 포함 |
-| 레뷰 | `revu` | 공개 기획전 API 5종(`api.weble.net/v1/campaigns/{deadline,high-selection,premier,trending,upcoming}`) | 36 | 레뷰 포인트 ~70,000P | 전체 목록 `/v1/campaigns`는 401(로그인) — 공개 5종만 |
+| 똑똑리워드 | `ddok` | 공개 JSON API `/api/campaigns` (커서 페이지네이션) | 88 | 최대 70,000원 | 똑똑체험단(ddok.co.kr)=똑똑리워드(ddok.it). 모집중만, 원고료 18건 |
+| 위리뷰 | `wereview` | 공개 검색 API `POST wereview.fun/api/campaign/search` (`campaignStatus=APPLY`) | 37 | ~149,000원 | 릴스·숏폼 원고료 캠페인, 매장 주소 포함 |
+| 레뷰 | `revu` | 공개 기획전 API 5종(`api.weble.net/v1/campaigns/{deadline,high-selection,premier,trending,upcoming}`) | 21 | 레뷰 포인트 ~70,000P | 전체 목록 `/v1/campaigns`는 401(로그인) — 공개 5종만 |
 | 모두모여체험단 | `modootogether` | 공개 JSON `campaign_list.php?json=list` | 29 | ~18,650P | 모집중만 추림 |
-| 미블 | `mrblog` | 홈 카드만(목록·상세는 로그인 필요) | 29 | 미표기 | **부분 수집** |
-| 인포크딜(릴스타) | `inpock` | Next.js `__NEXT_DATA__` | 19 | 20~30만원 | 릴스 유료 캠페인 |
-| 리뷰어스 | `reviewus` | 공개 JSON `review_campaign_list.php?json=list&page=N` | 12 | 0P | 스크롤 AJAX와 동일 엔드포인트 |
-| 리뷰웨이브 | `reviewwave` | 공개 JSON `campaign_list.php?json=list` | 63 | 0P | 응답 0건(사이트 목록 변화, 오류 아님) |
+| 미블 | `mrblog` | 홈 카드만(목록·상세는 로그인 필요) | 27 | 미표기 | **부분 수집** |
+| 인포크딜(릴스타) | `inpock` | Next.js `__NEXT_DATA__` | 17 | 20~30만원 | 릴스 유료 캠페인 |
+| 리뷰어스 | `reviewus` | 공개 JSON `review_campaign_list.php?json=list&page=N` | 11 | 0P | 스크롤 AJAX와 동일 엔드포인트 |
+| 인링크 | `inlink` | `/campaigns` Next.js SSR 첫 페이지(30건) | 30 | 최대 44,800P | robots가 `/api/` 금지 — 페이지네이션 미사용(부분 수집) |
+| 리뷰웨이브 | `reviewwave` | 공개 JSON `campaign_list.php?json=list` | 48 | 0P | 응답 0건(사이트 목록 변화, 오류 아님) |
 | **온다코리아 (ONDA)** | `ondakr` | SSR 목록(`/c/visit`) + 상세(`/c/campaign/{id}`) | 14 | 제공형 (방문 체험) | pmark가 `샤오홍슈`인 카드만. robots: `/c/visit`·`/c/campaign/` Allow, `/api/` Disallow |
 | **피클리 (Pickly)** | `pickly` | 홈 HTML 카드 집합 − `/naverblog` 링크 집합 | 47 | 제공형 (최대 N원 상당) | robots가 `/api/` Disallow → API 호출 없음. 홈−블로그 = 샤오홍슈 캠페인 |
 | **Infly Korea** | `infly` | SSR 목록 + 상세 (영문) | 5 | 제공형 · 1건 원고료 제안 가능 | Xiaohongshu 채널 포함 캠페인만. 영문 → 한국어 규칙 라벨 |
 | **Soo House** | `soohouse` | 공개 랜딩 + 캠페인 상세 (영문) | 1 | 원고료 확정 (포인트) | Xiaohongshu 허용 캠페인만 |
-| **합계** | | | **2,839** | | 19개 사이트 수집 |
+| **합계** | | | **8,430** | | 23개 사이트 수집 |
 
 - 마감 지난 캠페인은 크롤러·프론트 양쪽에서 자동 제외합니다.
-- 채널 분포: 블로그 1,157 · 릴스 1,113 · 인스타그램 313 · 클립 125 · 유튜브 69 · 샤오홍슈 67 · 틱톡 15 (화면 표기: 인스타 릴스 · 블로그 · 인스타 피드 · 네이버 클립 · 유튜브 · 틱톡 · 샤오홍슈)
-- 카테고리 분포: 맛집·카페 1,006 · 기타 818 · 라이프·가전 256 · 뷰티 236 · 헤어·뷰티샵 217 · 패션 124 · 건강·운동 111 · 숙박·여행 71
-- 수익 배지(`rewardKind`): 제공형 1,936 · 원고료 확정 902 · 원고료 제안 가능 1
-- 샤오홍슈 라이브 67건 = 온다코리아 14 + 피클리 47 + Infly 5 + Soo House 1 (전부 `channels`에 `샤오홍슈` 포함)
+- 채널 분포: 블로그 4,800 · 릴스 1,042 · 인스타그램 1,000 · 구매평 717 · 클립 633 · 유튜브 188 · 샤오홍슈 105 · 틱톡 67 (화면 표기: 인스타 릴스 · 블로그 · 인스타 피드 · 네이버 클립 · 유튜브 · 틱톡 · 샤오홍슈)
+- 카테고리 분포: 맛집·카페 3,733 · 기타 1,785 · 헤어·뷰티샵 676 · 뷰티 643 · 라이프·가전 612 · 패션 338 · 숙박·여행 322 · 건강·운동 321
+- 수익 배지(`rewardKind`): 제공형 6,402 · 원고료 확정 2,027 · 원고료 제안 가능 1
+- 샤오홍슈 라이브 105건 (온다코리아 14 + 피클리 47 + Infly 5 + Soo House 1 + 포포몬 38)
 
 ### 수집하지 않은/못한 곳 (정직하게)
 
 - **오늘룩(`oneulook.com`)**: Next.js(앱 라우터) 웹은 브랜드 소개·지원 안내만 있고 크리에이터 캠페인 목록은 앱 전용 — 공개 목록 API 없음(HTML·JS 청크 확인, `api20.nmodelin.com`은 광고주 문의 `/business/contact`만 사용). 로그인 없이 수집 불가
-- **스타일씨(`stylec.co.kr`)**: 공개 API `https://api2.stylec.co.kr:6439/v1/trial` 확인됐으나 비표준 포트(6439)라 이 작업 환경에서 연결 거부 — 표준 포트/프록시 확인 후 추가 가능
-- **인품사(`inpumsa.co.kr`)**: 공개 JSON(`POST /campaign/search_list.json`, 663건) 조회는 되지만 2026-12-22 기준 모집 중 0건(최신 마감 12-14)이라 미추가
+- **포포몬(`popomon.com`)**: robots.txt가 `/campaign`·`/campaignDetail` 페이지를 막고 있어 페이지가 아니라 공개 목록 API(`/api_p/campaign/fetch_getcampaignlist`, 허용 경로)만 사용
+- **인링크(`inlink.to`)**: robots.txt가 `/api/`를 막고 있어 `/campaigns` SSR 첫 페이지(30건)만 수집 — 페이지네이션 API 미사용(부분 수집)
+- **인품사(`inpumsa.co.kr`)**: 공개 JSON(`/campaign/search_list.json`, HTTP 201, 전체 663건) 조회는 되지만 2026-12-23 기준 모집 중 0건(최신 마감 12-14)이고 원고료 필드 없음(pumPoint 0)이라 미추가
 - **레뷰 전체 목록**: `/v1/campaigns`는 401(로그인 필요) — 공개 기획전 API 5종만 수집
 - **태그바이 외부 연동 캠페인(`is_external=true`)**: 아싸뷰·포블로그 등 원 사이트와 중복이라 제외(태그바이 자체 캠페인만 수집)
 - **robots.txt 존중으로 제외**: 서울오빠(`Disallow: /`), 리뷰플레이스(`/pr` 금지), 체험뷰(`/campaign/` 금지)
@@ -234,7 +239,7 @@ adsense: {
 
 ```bash
 pip install -r requirements.txt
-python3 scripts/crawl.py                          # 전체(19곳) → data/campaigns.json (약 80초)
+python3 scripts/crawl.py                          # 전체(23곳) → data/campaigns.json (약 4분)
 python3 scripts/crawl.py --only reviewnote,ringble
 python3 scripts/crawl.py --out data/campaigns.json --workers 5 --verbose
 python3 scripts/validate_data.py data/campaigns.json
