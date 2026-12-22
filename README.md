@@ -1,0 +1,293 @@
+# 브레터 (Bletter) — 크리에이터를 위한 돈 되는 협업·체험단 레터 (정적 웹사이트 + PWA + 자동 수집기)
+
+리뷰티풀(Reviewtiful)과 같은 **협업·협찬 캠페인 통합검색 허브**입니다.
+국내 체험단·협업 사이트 10곳의 **모집 중 캠페인 2,032건**(2026-12-22 16:29 KST 기준)을 모아
+키워드·채널·유형·지역·사이트로 검색하고 **원본 사이트로 바로 이동**할 수 있습니다.
+
+- 브랜드: **브레터 (Bletter)** — *크리에이터를 위한 돈 되는 협업·체험단 레터*. 버터 옐로(`#FFE875`/`#F7C948`)·크림(`#FFFDF2`)·에스프레소 차콜(`#221D1A`)의 모던 에디토리얼 테마 (`Pretendard Variable` + `Space Grotesk`). 로고는 **버터 타일 위에 놓인 지오메트릭 편지 봉투 + 옐로 왁스 씰 + 스파크** 커스텀 SVG(헤더 인라인·`icons/bletter-mark.svg`·`icons/bletter-icon.svg`·PWA 아이콘 공용)입니다.
+- **PWA 세팅**: `manifest.json`(standalone, 테마 `#FFE875`) + `icons/icon-192.png`·`icon-512.png`·`icon-maskable-512.png`·`apple-touch-icon.png` + 홈 화면 추가 메타태그. 휴대폰에서 사이트를 열고 **홈 화면에 추가**하면 스토어 앱 비용 0원으로 앱처럼 실행됩니다.
+- 사이트 이름·태그라인은 `config.js`의 `siteName` / `tagline`(및 `index.html`의 `<title>`·OG 메타)에서 바꿉니다.
+
+- 프론트엔드: 빌드 없는 순수 정적 파일 (`index.html`, `style.css`, `app.js`, `config.js`, `data/campaigns.json`)
+- 수집기: Python (`scripts/crawl.py`) → **하루 4회(6시간마다)** GitHub Actions가 실행해 `data/campaigns.json` 갱신·커밋
+- 배포: **Netlify**(또는 GitHub Pages)에 이 폴더를 그대로 올리면 끝. 서버비 0원.
+
+---
+
+## 1. 지금 바로 보기 (로컬)
+
+```bash
+cd work/review-aggregator
+python3 -m http.server 8765
+# 브라우저에서 http://localhost:8765 열기
+```
+
+> `file://`로 직접 열면 브라우저가 `fetch('./data/campaigns.json')`을 막으므로 반드시 위처럼 로컬 서버로 확인하세요.
+> (Netlify/GitHub Pages에 올라간 뒤에는 그냥 열면 됩니다.)
+
+---
+
+## 2. 배포 방법 (무료)
+
+### A. Netlify (권장 — 저장소 연결 시 자동 재배포)
+
+1. GitHub에 **새 저장소(Public 권장)** 를 만들고 이 폴더 내용을 그대로 push:
+   ```bash
+   cd work/review-aggregator
+   git init && git add -A && git commit -m "init review-aggregator"
+   git branch -M main
+   git remote add origin https://github.com/<계정>/<저장소>.git
+   git push -u origin main
+   ```
+2. [Netlify](https://app.netlify.com/) → **Add new site → Import an existing project → GitHub** → 저장소 선택
+   - **Build command**: 비움
+   - **Publish directory**: `.`
+   - `netlify.toml`이 이미 있으므로 그대로 배포됩니다.
+3. 무료 주소 `https://<name>.netlify.app` 발급. 원하면 도메인(`yexna.kr` 서브도메인 등) 연결.
+
+### B. GitHub Pages (저장소 하나로 끝)
+
+- 저장소 **Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)`** 저장
+- `https://<계정>.github.io/<저장소>/` 로 열립니다. `data/campaigns.json` 경로가 상대경로(`./data/...`)라 하위 경로에서도 동작합니다.
+
+### C. GitHub Actions가 데이터를 커밋할 수 있게 설정 (필수)
+
+- 저장소 **Settings → Actions → General → Workflow permissions → Read and write permissions → Save**
+- 워크플로: `.github/workflows/crawl.yml` — **하루 4회 · 6시간마다**(KST 00:30 / 06:30 / 12:30 / 18:30 = UTC `30 15,21,3,9 * * *`, `cron: "30 15,21,3,9 * * *"`) + 수동 실행(`workflow_dispatch`)
+  1. `pip install -r requirements.txt`
+  2. `python scripts/crawl.py --out data/campaigns.json --workers 5`
+  3. `python scripts/validate_data.py data/campaigns.json` (실패 시 커밋 안 함)
+  4. `data/campaigns.json` 변경 시 `chore: update campaigns YYYY-MM-DD`로 커밋·push → Netlify/Pages 자동 반영
+
+### D. 계정 연결 상태 (2026-12-21 기준)
+
+| 서비스 | 현재 상태 | 다음에 필요한 것 |
+| --- | --- | --- |
+| GitHub | **현재 미연결** (2026-12-22 확인: `gh auth status` → `GH_TOKEN` invalid, `gh api user` → *GitHub is not connected.* 앱 외부 연결 목록에도 없음, `vault`에 `github.com` 로그인 없음) | 앱에서 GitHub 연결(저장소 읽기/쓰기) 후 위 A/B 순서대로 push |
+| Netlify | 연결 정보 없음 (`netlify` CLI·`node` 미설치, `NETLIFY_AUTH_TOKEN` 없음, `vault`에 `netlify.com` 로그인 없음) | 사용자가 Netlify 로그인 후 GitHub 저장소 Import(또는 `NETLIFY_AUTH_TOKEN` 제공 시 CLI 배포 가능) |
+| Google AdSense | 미신청 | 도메인·방문자 확보 후 신청 → 승인되면 `config.js`에 `client`/`slots` 입력하고 `enabled: true` |
+
+---
+
+## 3. 폴더 구조
+
+```
+review-aggregator/
+├── index.html                 # 메인 페이지 (검색·필터·카드, PWA 메타·파비콘)
+├── manifest.json              # PWA 매니페스트 (홈 화면 추가용)
+├── icons/                     # 브레터 로고 SVG + PWA PNG 아이콘(192·512·maskable·apple-touch 180)
+├── style.css                  # 반응형 스타일 (PC 4열 / 모바일 2열)
+├── app.js                     # 검색·필터·정렬·URL 동기화·광고 슬롯 (vanilla JS)
+├── config.js                  # 사이트명·추천키워드·AdSense·스폰서 설정
+├── data/campaigns.json        # ← 크롤러가 하루 4회(6시간마다) 갱신하는 통합 캠페인 데이터
+├── sites.json                 # 블로그 공지 171개 + 보강 10개 사이트 목록 & 수집 가능 메모
+├── netlify.toml               # Netlify 배포(글꼴/캐시 헤더)
+├── robots.txt
+├── requirements.txt           # requests, lxml
+├── .github/workflows/crawl.yml
+├── scripts/
+│   ├── crawl.py               # 사이트별 수집기 + 정규화 + firstSeen 병합
+│   ├── validate_data.py       # 데이터 스키마·품질 검증
+│   ├── build_sites.py         # sites.json 생성 (블로그 파싱 결과 + 보강 목록)
+│   ├── probe_sites.py         # (개발용) 사이트 HTTP 상태 일괄 점검
+│   └── dev_preview.py         # (개발용) 원격 브라우저 미리보기용 페이로드
+├── docs/
+│   └── reviewtiful-analysis.md  # 리뷰티풀 UI·기능 분석
+├── raw/                       # build_sites.py 입력(블로그 파싱 JSON, HTTP 점검 JSON)만 포함
+└── screenshots/               # PC/모바일 화면 확인 스크린샷 (bletter-*.png, 2026-12-22)
+```
+
+---
+
+## 4. 수집 현황 (2026-12-22 16:29 실행 결과 · 2,032건)
+
+| 사이트 | key | 수집 방식 | 수집 건수 | 포인트/원고료 | 비고 |
+| --- | --- | --- | ---: | --- | --- |
+| 리뷰노트 | `reviewnote` | 공개 JSON API `/api/v2/campaigns?page=N&channel=…` | 371 | 0~150,000P | 채널 8종 순회, `status=SELECT`만 (전날 1,330건 → 당일 API 응답 감소) |
+| 디너의여왕 | `dinnerqueen` | SSR 목록 + `/taste/taste_list` (JSON 안 HTML) | 720 | ~50,000P | 지역·릴스/클립·신청/모집 포함 |
+| 아싸뷰 | `assaview` | 공개 JSON `campaign_list.php?json=list` | 445 | ~67,000P | `cp_is_open=true`만 |
+| 링블 | `ringble` | Next.js SSR 카테고리 4종(`832/829/1048/834`) | 270 | ~198,000P | 유형·채널·포인트·신청/모집 |
+| 브랜더진 | `brandazine` | SSR 목록 + 상세 95건 | 95 | ~2,000,000원 | 협업비·채널·마감일 |
+| 블로그랩 | `bloglab` | 공개 JSON `campaign_list.php?json=list` | 55 | ~50,000P | 상시모집 포함 |
+| 리뷰웨이브 | `reviewwave` | 공개 JSON `campaign_list.php?json=list` | 0 | 0P | 응답 0건(사이트 목록 변화, 오류 아님) |
+| 미블 | `mrblog` | 홈 카드만(목록·상세는 로그인 필요) | 29 | 미표기 | **부분 수집** |
+| 모두모여체험단 | `modootogether` | 공개 JSON `campaign_list.php?json=list` | 29 | ~18,650P | 모집중만 추림 |
+| 인포크딜(릴스타) | `inpock` | Next.js `__NEXT_DATA__` | 18 | 20~30만원 | 릴스 유료 캠페인 |
+| **합계** | | | **2,032** | | 8개 사이트 수집 + 리뷰웨이브 0건 |
+
+- 마감 지난 캠페인은 크롤러·프론트 양쪽에서 자동 제외합니다.
+- 채널 분포: 릴스 910 · 블로그 806 · 인스타그램 242 · 클립 123 · 유튜브 32 · 틱톡 4 (화면 표기: 인스타 릴스 · 블로그 · 인스타 피드 · 네이버 클립 · 유튜브 · 틱톡)
+- 유형 분포: 방문형 1,579 · 배송형 326 · 구매평 72 · 기자단 47 · 기타 8
+- 지역 분포: 서울 458 · 재택 448 · 경기 323 · 부산 103 · 인천 85 · 대구 71 · 경남 69 · 충남 67 · …
+
+### 수집하지 않은/못한 곳 (정직하게)
+
+- **robots.txt 존중으로 제외**: 서울오빠(`Disallow: /`), 리뷰플레이스(`/pr` 금지), 체험뷰(`/campaign/` 금지)
+- **차단**: 무신사·포블로그(Cloudflare 403), 올리브영(403), 글로우픽(202 빈 응답), 슈퍼투데이(403), 시원뷰(Access blocked)
+- **해외 IP 타임아웃**: 강남맛집, 놀러와체험단, 오마이블로그, 리뷰의민족, 잠자리체험단 등
+- **SPA/API 조사 필요(v2 후보)**: 레뷰(`revu.net`, Angular), 레뷰 셀렉트(로그인/제안형), 스타일씨(Vue+`/api`), 오늘룩(Next.js+앱), 태그바이(Nuxt), 티블(Nuxt), 인품사, 캐스틱, 위리뷰, 똑똑체험단, 파우더룸 등
+- **로그인/앱 전용**: 네이버 브랜드커넥트, 슈퍼멤버스(블로거 앱), 레뷰 셀렉트, 화해 등
+- **통합검색 메타 사이트(참고용, 크롤 대상 아님)**: 리뷰티풀(해외 IP 차단), 인플렉서, 모아뷰, 브리터
+
+자세한 181개 사이트별 상태·메모는 **`sites.json`** 참고 (`crawl.supported`, `crawl.method`, `crawl.note`).
+
+---
+
+## 5. 데이터 스키마 (`data/campaigns.json`)
+
+```json
+{
+  "generatedAt": "2026-12-22T16:29:49+09:00",
+  "today": "2026-12-22",
+  "total": 2032,
+  "sources": [{ "id": "reviewnote", "name": "리뷰노트", "count": 1330, "ok": true, "error": null }],
+  "campaigns": [
+    {
+      "id": "reviewnote-1610844",
+      "source": "reviewnote",
+      "site": "리뷰노트",
+      "title": "주꼬로 율전동본점",
+      "url": "https://www.reviewnote.co.kr/campaigns/1610844",
+      "image": "https://img.reviewnote.cloud/...",
+      "channels": ["릴스"],
+      "types": ["방문형"],
+      "regions": ["경기"],
+      "district": "수원시",
+      "reward": 130000,
+      "rewardText": "130,000P",
+      "offer": "3만원 식사권",
+      "applicants": 14,
+      "recruit": 1,
+      "deadline": "2026-12-31",
+      "alwaysOpen": false,
+      "firstSeen": "2026-12-21T18:33:25+09:00"
+    }
+  ]
+}
+```
+
+- `channels`: 데이터 원본 값은 `블로그` · `인스타그램` · `릴스` · `유튜브` · `틱톡` · `클립` (기존 2,032건 재크롤링 없이 유지). 화면 표기는 `app.js`의 `CHANNEL_LABEL`에서 매핑: `인스타그램` → **인스타 피드**, `릴스` → **인스타 릴스**, `클립` → **네이버 클립** (틱톡·블로그·유튜브는 그대로)
+- `types`: 방문형 · 배송형 · 기자단 · 구매평 · 기타
+- `regions`: 17개 시·도 + `재택` + `전국`
+- `reward`: 숫자(포인트 또는 원). `rewardText`는 표시용 문자열(예: `50,000P`, `200,000원`, `협업비 제안`)
+- `firstSeen`: 크롤러가 처음 본 시각(이전 데이터와 병합해 유지) → `최신순` 정렬에 사용
+- `deadline`: KST 기준 `YYYY-MM-DD`, 미상/상시면 `null` + `alwaysOpen: true`
+
+### 프론트엔드 검색 규칙
+
+- 키워드: 공백으로 나눈 **모든 토큰 AND** (제목·제공내역·사이트·지역·채널·유형·포인트 문자열 대상). 채널은 원본 값과 화면 표기를 함께 색인하므로 `인스타 피드`·`인스타 릴스`·`네이버 클립` 검색어도 통하고, `인스타`로 검색하면 인스타 피드 + 인스타 릴스가 함께 잡힙니다.
+- 채널 필터 바: **`전체` · `인스타 피드` · `인스타 릴스` · `네이버 클립` · `틱톡` · `블로그` · `유튜브`** — 복수 선택 가능(같은 그룹 안 OR), `전체`를 누르면 채널 선택 해제. 카드 태그와 적용 필터 칩에도 같은 표기가 표시됩니다.
+- 채널/유형/지역/사이트: 같은 그룹 안 다중 선택은 **OR**, 그룹 간은 **AND**
+- 지역 `서울` 선택 시 `전국` 캠페인도 포함 (전국 캠페인은 모든 시·도 필터에 노출)
+- URL 공유: `?q=파우치&ch=릴스,인스타그램&type=배송형&region=서울&site=reviewnote&sort=popular` (`ch`는 원본 값으로 저장, `ch=인스타 릴스`·`ch=인스타 피드`·`ch=네이버 클립` 같은 화면 표기도 받아 정규화)
+- 정렬: `deadline`(마감임박순, 기본) · `popular`(인기순=신청수+경쟁률 보정) · `latest`(최신순) · `reward`(포인트 높은순)
+- 페이지당 24개, 12개마다 광고 슬롯, 스크롤/버튼으로 더 보기
+
+---
+
+## 6. 광고(수익) 붙이기
+
+`config.js`만 수정하면 됩니다.
+
+```js
+adsense: {
+  enabled: true,
+  client: "ca-pub-1234567890123456",   // AdSense 승인 후 발급
+  slots: {
+    top: "1111111111",      // 결과 상단 가로 배너
+    infeed: "2222222222",   // 카드 12개마다
+    sidebar: "3333333333"   // 왼쪽 필터 아래(PC)
+  }
+}
+```
+
+- `enabled: false`(기본)일 때는 점선 "광고 영역" 자리표시만 보이고 외부 스크립트를 전혀 불러오지 않습니다(빠름).
+- `sponsor.enabled = true` + `title/text/link` 를 넣으면 상단 슬롯에 **직접 판매한 스폰서 배너**가 표시됩니다(애드센스보다 단가 높음).
+- 애드센스는 **도메인 연결 + 방문자/콘텐츠 심사**가 필요합니다. `robots.txt`/개인정보 처리방침 문구는 승인 전에 보완하세요.
+
+---
+
+## 7. 크롤러 실행·확장
+
+```bash
+pip install -r requirements.txt
+python3 scripts/crawl.py                          # 전체(10곳) → data/campaigns.json (약 30초)
+python3 scripts/crawl.py --only reviewnote,ringble
+python3 scripts/crawl.py --out data/campaigns.json --workers 5 --verbose
+python3 scripts/validate_data.py data/campaigns.json
+```
+
+- 요청 매너: 사이트별 순차 요청 + 짧은 sleep(0.05~0.2s), `429`/`5xx` 백오프 재시도(최대 3회), UA·Accept-Language 지정.
+- 새 사이트 추가: `scripts/crawl.py`에 `crawl_xxx()` 함수 작성 → `CRAWLERS`/`SITE_META`에 등록 → `sites.json`의 해당 항목 `crawl.supported=true`로 갱신 → `validate_data.py` 통과 확인.
+- `build_sites.py`는 `raw/sites_from_blog.json`(블로그 공지 파싱 결과) + `raw/probe_results.json`(HTTP 점검) + 내장 보강/메모로 `sites.json`을 만듭니다. 블로그 공지가 바뀌면 `raw/` 입력을 갱신 후 재실행.
+
+---
+
+## 8. 저작권·운영 원칙
+
+- 원본 글 **전문을 복제하지 않습니다**. 제목, 한 줄 제공내역 요약, 태그(채널/유형/지역), 마감일·인원 같은 사실 정보와 **원본 링크**만 표시합니다(리뷰티풀과 동일한 방식).
+- 썸네일은 각 사이트 CDN의 공개 이미지 URL을 그대로 참조합니다(`referrerpolicy="no-referrer"`). 이미지 삭제·변경 시 자동으로 대체 이미지로 표시됩니다.
+- 각 사이트 **robots.txt를 확인**했고, 수집을 금지한 경로·사이트는 제외했습니다(`sites.json`에 기록).
+- 삭제·수정 요청이 오면 `sites.json`의 `crawl.supported=false`로 바꾸고 해당 사이트 수집을 끄면 다음 크롤링부터 빠집니다.
+- 정보는 변동될 수 있으므로 사이트 하단에 "최종 기준은 원본 사이트" 안내를 표시합니다.
+
+---
+
+## 9. 1단계 검증 기록 (2026-12-21)
+
+| 항목 | 결과 |
+| --- | --- |
+| 블로그 공지 파싱 | `[공지] 블로그 인스타 체험단·협찬 리스트 171개` (postNo `221986096185`, 2020-06-01) → **171개 전량 파싱** (7개 섹션: 유료/앱전용/패션뷰티/일반/글로벌/휴면/접속불가) |
+| 보강 사이트 | 10곳 (레뷰 셀렉트, 인포크딜, 캐스틱, 슈퍼멤버스, 08L, 부산톡톡, 인플렉서, 모아뷰, 브리터, 리뷰티풀) → `sites.json` 총 **181개** |
+| HTTP 점검 | 활성+휴면 138개 일괄 점검(200/403/timeout 등) → `raw/probe_results.json` |
+| 크롤러 1회 실행 | **3,060건 / 10개 소스 / 1.91MB / 30.4초** → `data/campaigns.json` |
+| 스키마 검증 | `scripts/validate_data.py` → **VALID** (중복 id 0, 만료 0, 필수필드 누락 0) |
+| UI 동작 확인 | 원격 브라우저에 주입해 확인: 초기 80건 표본 → 카드 24개/2열 모바일, 검색 `파우치`(0건·빈 상태), 채널 `릴스`(14건), 정렬 `포인트 높은순`, URL 동기화, 필터 초기화 — JS 오류 0 |
+| 스크린샷 | `screenshots/hub-desktop.png`, `screenshots/hub-mobile-top.png`, `screenshots/hub-mobile-cards.png` |
+
+> 참고: 원격 브라우저는 로컬 파일/`localhost`에 접근할 수 없어, 검증은 앱 로직·CSS·표본 데이터를 그대로 넣은 미리보기로 수행했습니다. 실제 배포 후 `https://…/index.html`에서 동일하게 열립니다.
+
+### 2026-12-22 브레터(Bletter) 개편
+
+| 항목 | 결과 |
+| --- | --- |
+| 사이트명 | `브랜허브 (BranHub)` → **`브레터 (Bletter) — 크리에이터를 위한 돈 되는 협업·체험단 레터`** (`index.html`, `config.js`, `app.js`, `style.css`, `README.md`, `scripts/dev_preview.py`, `manifest.json`) |
+| 태그라인 | 헤더 `돈 되는 협업·체험단 레터` · 타이틀/OG `크리에이터를 위한 돈 되는 협업·체험단 레터` · 히어로 배지 `매일 새벽 도착하는 협업·체험단 레터` |
+| 로고·파비콘 | 기존 버터 `B` 마크 제거 → **토스트 빵 + 편지 봉투 + 버터 + 하트 봉인** 커스텀 SVG. 헤더 34px(모바일 30px) 인라인 SVG, 파비콘 `icons/bletter-icon.svg`·`icon-192.png` |
+| PWA | `manifest.json`(name `브레터 (Bletter) — …`, short_name `브레터`, standalone, `#FFFDF2`/`#FFD84D`) + `icons/icon-192/512/maskable-512/apple-touch-icon.png` + `theme-color`·`apple-mobile-web-app-*`·`application-name` 메타 + manifest/apple-touch-icon 링크 |
+| 데이터 갱신 | `scripts/crawl.py` 재실행 → **2,032건 / 2026-12-22 16:29 KST** → `scripts/validate_data.py` **VALID** (중복 id 0, 만료 0, 필수필드 누락 0). 이전 데이터 백업: `work/campaigns-backup-2026-12-21.json` |
+| 검증 | 원격 브라우저(미리보기 페이로드 주입)에서 JS 오류 **0건**. 검색·채널 필터(릴스 17건/54건)·정렬(포인트 높은순)·URL 동기화·전체 초기화 정상. PC 1920×945 / 모바일 392×945(2열 그리드) → `screenshots/bletter-desktop.png`, `bletter-mobile-top.png`, `bletter-mobile-cards.png` |
+| 유지 사항 | 크림 배경·둥근 카드(`24px`)·pill 버튼·검색/필터/정렬/AdSense 슬롯 구조·URL 공유 동일 |
+
+### 2026-12-22 (2) 브레터 디자인 리뉴얼 — 세련·힙한 에디토리얼 (레퍼런스: 레뷰 + 브랜더진 + 리뷰티풀)
+
+| 항목 | 결과 |
+| --- | --- |
+| 새 로고 | 토스트+봉투+하트 클립아트 제거 → **버터 타일(`#FFE875→#F5BE3B`) + 지오메트릭 편지 봉투 + 왁스 씰 도트 + 4점 스파크** 심볼. 헤더 38px, `icons/bletter-mark.svg`·`bletter-icon.svg`·`icon-maskable.svg`, PNG 4종 재생성(192/512/maskable-512/apple-touch-180) |
+| 타이포 | `Jua` 제거 → **Pretendard Variable**(한글) + **Space Grotesk**(`Bletter` 워드마크·숫자). 헤더 `Bletter` + `브레터` 태그 |
+| 컬러 | `#FFFDF2`·`#FFE875`·`#F7C948`·`#221D1A` 중심, 코랄 `#FF5B35`(오늘 마감) 포인트. 다크 에스프레소 푸터·상단 스트립 |
+| 상단 검색·필터 | 리뷰티풀식 **큼직한 통합 검색창**(인기 키워드 칩) + 스티키 **필터 바**: 채널 원클릭 칩 + `유형`·`지역`·`사이트` 드롭다운 패널 + `초기화` + 정렬. 모바일은 드롭다운이 전체 폭 패널로 펼쳐짐 |
+| 캠페인 카드 | 브랜더진식 **썸네일 중심 에디토리얼 카드**: 1:1(데스크톱)·4:5(모바일) 이미지, 좌상단 `D-day` + 사이트 칩, 하단 절제된 브랜드명 · 제목 2줄 · 제공내역 1줄 · **보상금 하이라이트** · 채널·유형 태그 · 지역 |
+| 검증 | 원격 브라우저 미리보기 **JS 오류 0건**. 채널/유형 필터·검색(`릴스` 17건)·URL 동기화·초기화·드롭다운 동작 확인 → `screenshots/bletter-desktop.png`(1920×945), `screenshots/bletter-mobile-top.png`(392×945) |
+
+### 2026-12-22 (3) 자동 갱신 하루 4회 + 채널 필터 세분화
+
+| 항목 | 결과 |
+| --- | --- |
+| 갱신 주기 | `.github/workflows/crawl.yml` cron `"30 18 * * *"`(매일 03:30 KST) → **`"30 15,21,3,9 * * *"`** = KST **00:30 · 06:30 · 12:30 · 18:30**(6시간마다). 커밋 메시지에 KST 시각 포함 |
+| 채널 칩 | `전체` · `인스타 피드` · `인스타 릴스` · `네이버 클립` · `틱톡` · `블로그` · `유튜브` (값은 기존 원본 `인스타그램`·`릴스`·`클립`, 화면만 직관적 이름으로 매핑 — 재크롤링 없이 2,032건 그대로) |
+| 복수 선택 | 같은 그룹 안 OR(예: 인스타 피드 + 인스타 릴스 = 인스타 전부), `전체` 누르면 해제 |
+| 검색 연동 | `인스타 피드`·`인스타 릴스`·`네이버 클립` 검색어 지원, `인스타` 검색 시 피드+릴스 전체 |
+| 데이터 보정 | `crawl.py`의 `cp_media_threads → 클립` 오매핑 제거(LP 스레드 캠페인이 네이버 클립으로 분류되던 문제, 기존 데이터 1건 `bloglab-1794988123`의 `클립` 값 제거 → 클립 124→123) |
+| 검증 | `validate_data.py` **VALID** · 미리보기 페이로드(36건 표본, 채널별 3건 이상 보장) 원격 브라우저에서 실제 클릭 검증: 인스타 피드 5 · 인스타 릴스 8 · 인스타 피드+릴스 13 · 네이버 클립 4 · 틱톡 3 · 블로그 11 · 유튜브 4 · 전체 36, 검색 `인스타 릴스` 8건, URL 별칭(`?ch=인스타 릴스`) 정규화 확인, JS 오류 0 |
+| 스크린샷 | `screenshots/bletter-desktop.png` 최신화(1920×945) |
+
+---
+
+## 10. 남은 일 / 다음 단계
+
+1. **GitHub 연결·저장소 생성·push → Netlify 연결** (또는 GitHub Pages) — 2026-12-22 기준 GitHub 연결·Netlify 자격 증명 모두 없어 배포 보류. 연결만 되면 바로 공개 URL 확보
+2. Netlify에 GitHub 저장소 연결 시 하루 4회(00:30/06:30/12:30/18:30 KST) 갱신 자동 반영
+3. (선택) 도메인 연결(예: `bletter.yexna.kr` 등) → AdSense 신청 · 상표는 반응 보고 제35류 셀프 출원 검토
+4. v2 크롤러 확장 우선순위: **레뷰 → 스타일씨 → 태그바이 → 오늘룩 → 티블 → 인품사 → 캐스틱** (모두 유료·인스타/릴스 캠페인 비중이 큼)
+5. 인기 검색어(실제 검색 로그 집계), NEW 배지(첫 수집 24시간), 관심 캠페인 찜(로컬스토리지) 등 UX 고도화

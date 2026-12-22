@@ -1,0 +1,17 @@
+# Netlify 설정 — 빌드 명령 없이 이 폴더를 그대로 배포합니다.
+# Netlify → Add new site → Import an existing project → GitHub 저장소 선택
+#   Build command: (비움)   Publish directory: .
+[build]
+  publish = "."
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[headers]]
+  for = "/data/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300, s-maxage=600"
