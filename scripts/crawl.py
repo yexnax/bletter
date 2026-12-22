@@ -231,6 +231,7 @@ CITY_TO_SIDO = {
     "문정": "서울", "반포": "서울", "동대문": "서울", "성신여대": "서울", "숙대": "서울", "충무로": "서울",
     "약수": "서울", "옥수": "서울", "금호": "서울", "홍제": "서울", "북촌": "서울", "서촌": "서울",
     "연희": "서울", "망원": "서울", "상수": "서울", "이대": "서울", "뚝섬": "서울", "서울숲": "서울",
+    "코엑스": "서울", "더현대": "서울", "익선": "서울", "현대백화점 본점": "서울", "현대백화점본점": "서울",
     "신당": "서울", "회기": "서울", "청량리": "서울", "중랑": "서울", "송리단길": "서울", "서울대입구": "서울",
     # 경기
     "수원": "경기", "성남": "경기", "용인": "경기", "고양": "경기", "부천": "경기", "안산": "경기",
@@ -239,6 +240,7 @@ CITY_TO_SIDO = {
     "포천": "경기", "양주": "경기", "구리": "경기", "여주": "경기", "과천": "경기", "군포": "경기",
     "의왕": "경기", "동두천": "경기", "양평": "경기", "가평": "경기", "연천": "경기", "분당": "경기",
     "판교": "경기", "광교": "경기", "일산": "경기", "동탄": "경기", "수지": "경기", "죽전": "경기",
+    "현대백화점 코오드": "경기", "현대백화점코오드": "경기",   # 코오드 1호점 = 현대백화점 판교점 B1
     "기흥": "경기", "운정": "경기", "탄현": "경기", "별내": "경기", "다산": "경기",
     # 인천
     "송도": "인천", "청라": "인천", "검단": "인천", "부평": "인천", "계양": "인천", "구월": "인천",
@@ -318,8 +320,14 @@ def _cities_in(piece, bracket=False, allowed_sidos=None):
         ok = False
         while idx >= 0:
             if idx == 0 or not _is_hangul(piece[idx - 1]):
-                if _area_match_ok(city, piece[idx + len(city):], bracket=bracket):
+                after = piece[idx + len(city):]
+                if _area_match_ok(city, after, bracket=bracket):
                     ok = True
+                elif bracket and after and _is_hangul(after[0]) and city not in RISKY_AREA_WORDS:
+                    # '[송파문정]'처럼 같은 시·도의 동네 이름이 붙어 쓴 표기만 인정
+                    # ('[해운대달맞이빵 분당점]' 같은 브랜드명 오탐 방지)
+                    if any(s2 == sido and after.startswith(c2) for c2, s2 in CITY_TO_SIDO.items()):
+                        ok = True
             idx = piece.find(city, idx + len(city))
         if ok and sido not in out:
             out.append(sido)
@@ -369,6 +377,12 @@ def _regions_in_piece(b):
         for sido in _cities_in(b, bracket=True):
             if sido not in out:
                 out.append(sido)
+    # '지역 택일: 서울/원주/청주/광주/대구'처럼 구분자로 나열한 복수 지역 표기 — 나열된 도시도 함께 인정
+    if any(sep in b for sep in "/·,|"):
+        for tok in re.split(r"[/·,|]", b):
+            tok = tok.split(":")[-1].strip()
+            if tok in CITY_TO_SIDO and CITY_TO_SIDO[tok] not in out:
+                out.append(CITY_TO_SIDO[tok])
     return out
 
 
@@ -840,6 +854,12 @@ def crawl_ringble(verbose=False):
     return clean_dedup(out)
 
 
+def brandazine_intro(text):
+    """브랜더진 상세 페이지 텍스트에서 '캠페인 소개' 본문 추출 (장소·팝업 안내 포함)."""
+    m = re.search(r"캠페인 소개\s*(.+?)\s*(?:제공 상품|지원 방법|브랜드 페이지)", text or "")
+    return m.group(1)[:1000] if m else ""
+
+
 def crawl_brandazine(verbose=False):
     """브랜더진 — SSR 목록 + 상세 페이지(채널·제공방식·협업비·마감일)."""
     src, site = "brandazine", "브랜더진"
@@ -933,7 +953,9 @@ def crawl_brandazine(verbose=False):
                 types.append("배송형")
             if "기자단" in channel_txt or "기자단" in text[:400]:
                 types.append("기자단")
-            regions = extract_regions(it["title"], offer) if ("방문형" in types or "기자단" in types) else []
+            # 캠페인 소개 본문(장소 안내 포함) — 제목·제공내역에 없는 방문지를 보강
+            intro = brandazine_intro(text)
+            regions = extract_regions(it["title"], offer, intro) if ("방문형" in types or "기자단" in types) else []
             if not regions:
                 regions = ["재택"] if "배송형" in types else ["전국"]
             reward_text = ""
@@ -1283,6 +1305,26 @@ WEU_CHANNEL = {"네이버 블로그": "블로그", "인스타그램": "인스타
                "틱톡": "틱톡", "네이버 클립": "클립", "릴스": "릴스"}
 
 
+ADDRESS_TEXT_RE = re.compile(r"주소\s*([^\s:][^복]{2,60}?)\s*복사")
+
+
+def regions_from_store_detail(url, timeout=25):
+    """상세 페이지의 매장 주소('주소전남 목포시 산정동 1766복사')에서 시·도 추출.
+    페이지 하단 회사 주소('주소: 서울특별시 …')는 콜론이 붙고 '복사'가 없어 제외된다."""
+    r = http_get(url, sleep=0.1, timeout=timeout, retries=2)
+    if r is None:
+        return []
+    doc = LH.fromstring(r.text)
+    for s in doc.xpath("//script|//style|//noscript"):
+        s.getparent().remove(s)
+    text = re.sub(r"\s+", " ", doc.text_content()).strip()
+    for m in ADDRESS_TEXT_RE.finditer(text):
+        regs = extract_regions(m.group(1))
+        if regs:
+            return regs
+    return []
+
+
 def crawl_weu(verbose=False):
     """위뷰(WE:U, weu.kr) — SSR 목록(ko-kr/campaignlist?page=N) 카드 파싱.
     페이지=N은 1~N 페이지를 누적 렌더링하므로 page=1로 전체 페이지 수를 확인한 뒤 마지막 페이지를 한 번에 받는다.
@@ -1328,7 +1370,11 @@ def crawl_weu(verbose=False):
         if is_expired(deadline):
             continue
         area = txt(a, "card-area")
+        types = ["기자단"] if "기자단" in (name + " " + offer) else ["방문형"]
         regs = extract_regions(area, name, offer)
+        if not regs and "방문형" in types:
+            # 카드에 지역 표기가 없으면 상세 페이지의 매장 주소에서 보완
+            regs = regions_from_store_detail(f"{base}/ko-kr/detailPage/{cid}")
         district = ""
         if "·" in area:
             parts = [p.strip() for p in area.split("·") if p.strip()]
@@ -1349,7 +1395,6 @@ def crawl_weu(verbose=False):
         mm = re.search(r"정원\s*([\d,]+)", seats)
         if mm:
             recruit = to_int(mm.group(1))
-        types = ["기자단"] if "기자단" in (name + " " + offer) else ["방문형"]
         if not regs and "배송형" in types:
             regs = ["재택"]
         img = a.xpath(".//img/@src")
