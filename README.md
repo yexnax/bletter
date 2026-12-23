@@ -487,6 +487,15 @@ python3 scripts/validate_data.py data/campaigns.json
 | 비로그인 지원 3회 제한 | `localStorage` `bletter_guest_applied_ids`에 서로 다른 캠페인 ID를 3개까지 기록해 통과, 4번째 새 캠페인 클릭부터 `openAuthModal` 로그인/가입 모달(가입 1,000P · 친구 초대 코드 양쪽 1,000P 안내, 4개국어). 같은 캠페인 재클릭은 횟수 미증가, 로그인 회원은 무제한 |
 | 캐시 | 전 페이지 `?v=20261224-checkin1`, `sw.js` `bletter-v35` |
 
+### 2026-12-24 (3) 포인트 내역 — 관리자 계정에 다른 회원 원장이 섞여 보이던 문제 수정
+
+| 항목 | 결과 |
+| --- | --- |
+| 원인 | 관리자 계정(`ad@bletter.kr`, `role='admin'`)에만 적용되는 RLS `point_ledger_select_own_or_admin`(`user_id = auth.uid() OR is_admin()`)이 전 회원 원장을 허용하는데, `auth.js loadLedger()`가 `user_id` 필터 없이 `point_ledger`를 조회 → `ad@bletter.kr`의 '포인트 내역'에 두 계정(`ad@bletter.kr`·`ye@yexna.kr`)의 원장 7행이 섞여 `가입 웰컴 포인트` 2회·`잔액 1,400P→1,000P`처럼 보였다. 두 `가입 웰컴 포인트`는 각 계정(15:44 가입 / 17:22 초대 코드로 가입)에 정상 지급된 1,000P이고, 실제 잔액·원장 합은 그대로다(브레터 2,500P = 1,000+400+1,000+100, 예나 2,100P = 1,000+1,000+100). |
+| 수정 | `auth.js loadLedger()`에 `.eq("user_id", state.user.id)` 추가 — 어떤 role이든 '내 포인트 내역'은 항상 본인 원장만 |
+| DB 제약 | `point_ledger_signup_bonus_once_idx` (가입 웰컴 보너스 계정당 1회 unique partial index) · `point_ledger_referral_bonus_once_idx` (같은 상대 초대 보상 계정당 1회) · `ref_type`/`ref_id` 컬럼 `add column if not exists` — `supabase/migrations/2026-12-24_point_ledger_once_indexes.sql` |
+| 캐시 | 전 페이지 `?v=20261224-ledgerown1`, `sw.js` `bletter-v36` |
+
 ---
 
 ## 10. 남은 일 / 다음 단계

@@ -1136,8 +1136,11 @@
 
   function loadLedger() {
     if (!sb || !state.user) return;
+    // '내 포인트 내역'은 항상 본인 원장만 — 관리자(role='admin') 계정은 RLS(point_ledger_select_own_or_admin)가
+    // 모든 회원 행을 허용하므로 user_id 필터를 빼면 다른 계정 원장이 섞여 보인다.
     sb.from("point_ledger")
       .select("id,amount,balance_after,reason,memo,created_at")
+      .eq("user_id", state.user.id)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(20)

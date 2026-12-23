@@ -181,17 +181,28 @@ create table if not exists public.point_ledger (
   amount        integer not null,
   balance_after integer not null,
   reason        text not null,
+  ref_type      text,
+  ref_id        text,
   memo          text,
   created_at    timestamptz not null default now()
 );
+alter table public.point_ledger add column if not exists ref_type text;
+alter table public.point_ledger add column if not exists ref_id text;
 create index if not exists point_ledger_user_created_idx
   on public.point_ledger (user_id, created_at desc);
+-- 중복 적립 방지: 가입 웰컴 보너스는 계정당 1회, 초대 보상은 같은 상대에게 1회만
+create unique index if not exists point_ledger_signup_bonus_once_idx
+  on public.point_ledger (user_id) where reason = 'signup_bonus';
+create unique index if not exists point_ledger_referral_bonus_once_idx
+  on public.point_ledger (user_id, ref_id) where reason = 'referral_bonus' and ref_id is not null;
 
 alter table public.point_ledger enable row level security;
 
 drop policy if exists "point_ledger_select_own" on public.point_ledger;
 create policy "point_ledger_select_own" on public.point_ledger
   for select to authenticated using (user_id = auth.uid());
+-- ※ 실서버에는 관리자(role='admin') 조회 정책 point_ledger_select_own_or_admin 이 추가로 있을 수 있다.
+--   그래서 앱(auth.js loadLedger)은 항상 .eq("user_id", state.user.id) 로 본인 원장만 조회한다.
 
 -- ---------------------------------------------------------------
 -- 4. lounge_posts — 라운지 게시판 (동행·촬영 / 교환·쉐어 / 라운지 톡)
