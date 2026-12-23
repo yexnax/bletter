@@ -441,6 +441,17 @@ python3 scripts/validate_data.py data/campaigns.json
 | 보존 | 메뉴명 `동행·촬영` / `교환·쉐어` / `라운지 톡` · `교환·쉐어` 사진 첨부 UI · **`교환은 당사자 간 책임임을 확인합니다.`** 한 줄 · 헤더 4메뉴 · AdSense · `crawl.yml` · `contactEmail`(`ad@bletter.kr`) · `supabase-config.js`(`enabled:false`) 그대로 |
 | 캐시 | 전 페이지 `?v=20261223-together1`, `sw.js` `bletter-v16` |
 
+### 2026-12-23 (15) 오늘의 레터 열기 보상 100~300P 조정 — 100P 중심 가중치 90/8/2%
+
+| 항목 | 결과 |
+| --- | --- |
+| 보상 범위 | 기존 `100~500P` 균등 추첨 → **`100~300P`** 가중 추첨. `daily_min` 100 · `daily_max` 300 |
+| 가중치 (`daily_checkin()`) | **`100P` 90% · `200P` 8% · `300P` 2%** — `point_rules`의 `daily_weight_100/200/300`(90/8/2)을 읽어 `random()` 롤로 추첨, 합이 0이면 `daily_min~daily_max` 균등 추첨으로 폴백, 결과는 `daily_min~daily_max`로 클램프. 7일 연속 보너스 `+1,000P`는 그대로 |
+| `point_rules` 시드 | `daily_max` 500→300 · `daily_weight_100` 90 · `daily_weight_200` 8 · `daily_weight_300` 2 추가. 기존 DB용 `12-1-m` upsert 마이그레이션 포함(SQL Editor에서 12-1 블록 1회 실행, LIVE `note` 열 유무 자동 대응) |
+| 화면 문구 | `lounge.html` 3곳(`about-sec-lead`·`letterDesc`·목차) · `lounge.js` 3곳(`refreshLetterUI`·`openDaily` 로그인 안내) `100~500P` → **`100~300P`**, `lounge.js` `rules.daily_max` 300. `100~500P` 잔존 0건 |
+| 보존 | 7일 연속 보너스 `1,000P` · `동행·촬영` / `교환·쉐어` / `라운지 톡` 메뉴·기능·수수료(200/300/300/100P) · 헤더 4메뉴 · AdSense · `crawl.yml` · `contactEmail`(`ad@bletter.kr`) · `supabase-config.js`(`enabled:false`) 그대로 |
+| 캐시 | 전 페이지 `?v=20261223-letter1`, `sw.js` `bletter-v17` |
+
 ---
 
 ## 10. 남은 일 / 다음 단계

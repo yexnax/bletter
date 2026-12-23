@@ -157,7 +157,11 @@ insert into public.point_rules (key, value) values
   ('referral_bonus_invitee', 1000),
   ('referral_bonus_inviter', 1000),
   ('daily_min', 100),
-  ('daily_max', 500),
+  ('daily_max', 300),
+  -- 오늘의 레터 열기 가중치 (100~300P · 100P 중심 90/8/2%)
+  ('daily_weight_100', 90),
+  ('daily_weight_200', 8),
+  ('daily_weight_300', 2),
   ('streak_bonus_every', 7),
   ('streak_bonus', 1000),
   ('fee_post_together', 0),
@@ -694,7 +698,7 @@ end $$;
 -- ---------------------------------------------------------------
 -- 12. RPC 함수 (security definer — 앱에서 sb.rpc(...) 로 호출)
 -- ---------------------------------------------------------------
--- 12-1. 오늘의 레터 열기 (하루 1회 · 100~500P · 7일 연속 +1,000P)
+-- 12-1. 오늘의 레터 열기 (하루 1회 · 100~300P · 100P 중심 가중치 90/8/2% · 7일 연속 +1,000P)
 create or replace function public.daily_checkin()
 returns jsonb
 language plpgsql
@@ -706,7 +710,14 @@ declare
   v_prof   public.profiles%rowtype;
   v_today  date := (now() at time zone 'Asia/Seoul')::date;
   v_min    integer := coalesce((select value from public.point_rules where key = 'daily_min'), 100);
-  v_max    integer := coalesce((select value from public.point_rules where key = 'daily_max'), 500);
+  v_max    integer := coalesce((select value from public.point_rules where key = 'daily_max'), 300);
+  -- 가중치: 100P 90% · 200P 8% · 300P 2% (합이 0이면 v_min~v_max 균등 추첨으로 폴백)
+  v_w100   integer := greatest(0, coalesce((select value from public.point_rules where key = 'daily_weight_100'), 90));
+  v_w200   integer := greatest(0, coalesce((select value from public.point_rules where key = 'daily_weight_200'), 8));
+  v_w300   integer := greatest(0, coalesce((select value from public.point_rules where key = 'daily_weight_300'), 2));
+  v_total  integer;
+  v_roll   integer;
+  v_pick   integer;
   v_every  integer := greatest(1, coalesce((select value from public.point_rules where key = 'streak_bonus_every'), 7));
   v_bonus_rule integer := coalesce((select value from public.point_rules where key = 'streak_bonus'), 1000);
   v_points integer;
@@ -732,7 +743,20 @@ begin
     v_streak := 1;
   end if;
 
-  v_points := floor(random() * (v_max - v_min + 1) + v_min)::integer;
+  v_total := v_w100 + v_w200 + v_w300;
+  if v_total <= 0 then
+    v_points := floor(random() * (v_max - v_min + 1) + v_min)::integer;
+  else
+    v_roll := floor(random() * v_total)::integer;
+    if v_roll < v_w100 then
+      v_pick := 100;
+    elsif v_roll < v_w100 + v_w200 then
+      v_pick := 200;
+    else
+      v_pick := 300;
+    end if;
+    v_points := least(greatest(v_pick, v_min), v_max);
+  end if;
   if v_streak % v_every = 0 then v_bonus := v_bonus_rule; end if;
   v_balance := v_prof.points + v_points + v_bonus;
 
@@ -759,6 +783,33 @@ begin
   );
 end;
 $$;
+
+-- 12-1-m. 기존 DB용 마이그레이션 — 오늘의 레터 보상 100~300P · 100P 중심(90/8/2%)
+--   이미 라운지가 열린 프로젝트는 이 12-1 블록(가중치 함수 + 아래 시드 갱신)을 SQL Editor에서 1회 실행.
+--   LIVE DB에는 point_rules.note 열이 있을 수 있어 있으면 함께 채우고, 없으면 key/value만 넣는다.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+     where table_schema = 'public' and table_name = 'point_rules' and column_name = 'note'
+  ) then
+    insert into public.point_rules (key, value, note) values
+      ('daily_min', 100, '오늘의 레터 열기 최소 적립 (100P 단위)'),
+      ('daily_max', 300, '오늘의 레터 열기 최대 적립 (100~300P · 100P 중심)'),
+      ('daily_weight_100', 90, '오늘의 레터 100P 확률 가중치 (90%)'),
+      ('daily_weight_200', 8, '오늘의 레터 200P 확률 가중치 (8%)'),
+      ('daily_weight_300', 2, '오늘의 레터 300P 확률 가중치 (2%)')
+    on conflict (key) do update set value = excluded.value, note = excluded.note;
+  else
+    insert into public.point_rules (key, value) values
+      ('daily_min', 100),
+      ('daily_max', 300),
+      ('daily_weight_100', 90),
+      ('daily_weight_200', 8),
+      ('daily_weight_300', 2)
+    on conflict (key) do update set value = excluded.value;
+  end if;
+end $$;
 
 -- 12-2. 친구 초대 코드 적용
 create or replace function public.apply_referral(p_code text)
