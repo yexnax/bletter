@@ -830,15 +830,25 @@
     else { statEl.style.display = "none"; }
 
     // 4줄(데스크톱): 수익은 ₩ 금액 하나로 · 제공형은 '제공형' 태그 + 지원하기 테두리 버튼
+    //  결제 후 리뷰(페이백) 캠페인은 금액/태그 바로 앞에 다크 잉크 '페이백' 태그 — 금액 카드에서는 '수익 확정' 자리를 대신한다.
     var noteEl = $(".card-reward-note", node);
+    if (item._payback) {
+      var tagPayback = document.createElement("span");
+      tagPayback.className = "rk-tag rk-payback";
+      tagPayback.textContent = "페이백";
+      tagPayback.title = "결제 후 리뷰(페이백·구매형·구매평) 캠페인";
+      noteEl.appendChild(tagPayback);
+    }
     if (isMoney) {
-      var tagMoney = document.createElement("span");
-      tagMoney.className = "rk-tag rk-paid";
-      tagMoney.textContent = "수익 확정";
+      if (!item._payback) {
+        var tagMoney = document.createElement("span");
+        tagMoney.className = "rk-tag rk-paid";
+        tagMoney.textContent = "수익 확정";
+        noteEl.appendChild(tagMoney);
+      }
       var amtEl = document.createElement("span");
       amtEl.className = "card-amount";
       amtEl.textContent = "₩" + fmt(rw);
-      noteEl.appendChild(tagMoney);
       noteEl.appendChild(amtEl);
     } else if (rk === "원고료 제안 가능") {
       var tagOffer = document.createElement("span");
@@ -861,13 +871,15 @@
       applyEl.style.display = "none";
     }
 
-    // 결제 후 리뷰(페이백·구매형·구매평) 캠페인 — 삭제·숨김 없이 썸네일 좌상단에 차분한 '페이백' 배지
+    // 결제 후 리뷰(페이백·구매형·구매평) 캠페인 — 삭제·숨김 없이, 우하단 금액/포인트 칩 바로 앞(왼쪽)에 다크 잉크 '페이백' 칩을 나란히 붙인다
     if (item._payback) {
       var pb = document.createElement("span");
       pb.className = "thumb-badge thumb-payback";
       pb.textContent = "페이백";
       pb.title = "결제 후 리뷰(페이백·구매형·구매평) 캠페인";
-      thumb.appendChild(pb);
+      var rewardsEl = $(".thumb-rewards", thumb);
+      if (rewardsEl) rewardsEl.insertBefore(pb, rewardsEl.firstChild);
+      else thumb.appendChild(pb);
       node.dataset.payback = "1";
     }
 

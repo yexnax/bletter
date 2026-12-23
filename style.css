@@ -3,7 +3,7 @@
    시안 2번 (미니멀 모노크롬 · 화이트 · 차콜 · 버터옐로 5%)
    - 타이포: Pretendard Variable(한글) + Space Grotesk(영문 워드마크·숫자)
    - 구성: 슬림 1줄 헤더(워드마크+검색+메뉴) → 알약 필터바 → 즉시 카드 그리드
-   - 카드: 썸네일 좌하단 화이트 D-day 칩 · 우하단 버터옐로 금액 배지
+   - 카드: 썸네일 좌하단 화이트 D-day 칩 · 우하단 [페이백][금액] 클러스터
    ========================================================= */
 :root {
   /* monochrome base */
@@ -294,7 +294,7 @@ html:not(.ads-on) .ad-slot { display: none; }
 .card-thumb.img-fallback img { display: none; }
 .card-thumb.img-fallback .thumb-fallback { display: flex; }
 
-/* 썸네일 위 배지 — 좌하단 화이트 D-day 칩 · 우하단 버터옐로 금액 배지 */
+/* 썸네일 위 배지 — 좌하단 화이트 D-day 칩 · 우하단 [페이백][금액] 클러스터 */
 .thumb-badge {
   position: absolute; bottom: 10px; z-index: 2;
   display: inline-flex; align-items: center; justify-content: center;
@@ -307,22 +307,30 @@ html:not(.ads-on) .ad-slot { display: none; }
   -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
 }
 .thumb-dday.hot, .thumb-dday.always { background: rgba(255, 255, 255, .93); color: var(--ink); }
-.thumb-reward {
-  right: 10px; background: var(--butter-200); color: var(--ink);
-  font-family: var(--font-en); font-size: 12px; font-weight: 700; padding: 0 9px;
-}
-.thumb-reward.thumb-source {
-  background: rgba(255, 255, 255, .9); color: var(--ink-2);
-  font-family: var(--font); font-weight: 600; font-size: 11px; padding: 0 8px;
-  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
-}
 
-.thumb-badge.thumb-payback {
-  top: 10px; right: auto; bottom: auto; left: 10px;
-  height: 22px; padding: 0 8px;
-  background: rgba(24, 24, 27, .82); color: #fff;
+/* 우하단 금액/포인트 클러스터 — 페이백 캠페인은 [다크 잉크 '페이백'] 칩을 금액 칩 바로 앞에 나란히 붙인다 */
+.thumb-rewards {
+  position: absolute; right: 10px; bottom: 10px; z-index: 2;
+  display: inline-flex; align-items: center; gap: 4px;
+  max-width: calc(100% - 20px);
+}
+.thumb-rewards .thumb-badge { position: static; max-width: none; }
+.thumb-badge.thumb-reward {
+  height: 27px; padding: 0 10px;
+  background: var(--butter-200); color: var(--ink);
+  font-family: var(--font-en); font-size: 14px; font-weight: 800; letter-spacing: -.01em;
+  font-variant-numeric: tabular-nums;
+}
+.thumb-badge.thumb-reward.thumb-source {
+  height: 25px; padding: 0 8px;
+  background: rgba(255, 255, 255, .9); color: var(--ink-2);
+  font-family: var(--font); font-weight: 600; font-size: 11px;
   -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
-  font-size: 11px; font-weight: 700; letter-spacing: .01em;
+}
+.thumb-badge.thumb-payback {
+  height: 27px; padding: 0 8px; border-radius: 6px;
+  background: var(--ink); color: #fff;
+  font-family: var(--font); font-size: 12px; font-weight: 800; letter-spacing: .01em;
 }
 
 .card-body { display: flex; flex-direction: column; flex: 1; min-width: 0; padding: 15px 16px 14px; }
@@ -345,7 +353,12 @@ html:not(.ads-on) .ad-slot { display: none; }
   margin-top: 14px; padding-top: 11px; border-top: 1px solid var(--line-soft);
 }
 .card-reward-note { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.card-amount { font-family: var(--font-en); font-size: 13px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); white-space: nowrap; }
+.card-reward-note .rk-tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.card-amount {
+  flex: none;
+  font-family: var(--font-en); font-size: 15px; font-weight: 800; letter-spacing: -.01em; color: var(--ink);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
 .card-apply {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
   height: 28px; padding: 0 12px;
@@ -444,6 +457,7 @@ html:not(.ads-on) .ad-slot { display: none; }
   border-radius: 5px; border: 1px solid transparent; white-space: nowrap;
 }
 .rk-tag.rk-paid { background: var(--butter-200); color: var(--ink); font-weight: 800; }
+.rk-tag.rk-payback { background: var(--ink); color: #fff; font-weight: 800; }
 .rk-tag.rk-offer { background: var(--bg-soft); color: var(--ink-2); border-color: var(--line); }
 .rk-tag.rk-gift { background: transparent; color: var(--muted); border-color: var(--line); }
 
@@ -511,6 +525,8 @@ html:not(.ads-on) .ad-slot { display: none; }
   .header-inner { gap: 18px; }
   .header-nav { gap: 18px; }
   .scope-tabs { gap: 16px; }
+  /* 좁은 4열에서는 [페이백][금액] 클러스터가 넓어져 D-day 칩을 좌상단으로 올린다 (겹침 방지) */
+  .card[data-payback="1"] .thumb-dday { top: 10px; bottom: auto; }
 }
 @media (max-width: 980px) {
   .footer-inner { grid-template-columns: 1fr 1fr; }
@@ -743,9 +759,11 @@ html:not(.ads-on) .ad-slot { display: none; }
   .thumb-fallback { font-size: 20px; }
   .thumb-badge { bottom: 8px; height: 23px; font-size: 11px; border-radius: 5px; padding: 0 7px; }
   .thumb-dday { left: 8px; }
-  .thumb-badge.thumb-payback { top: 8px; left: 8px; }
-  .thumb-reward { right: 8px; font-size: 11px; padding: 0 8px; }
-  .thumb-reward.thumb-source { font-size: 10px; }
+  .thumb-rewards { right: 8px; bottom: 8px; gap: 3px; max-width: calc(100% - 16px); }
+  .thumb-badge.thumb-reward { height: 24px; font-size: 12.5px; padding: 0 8px; }
+  .thumb-badge.thumb-reward.thumb-source { height: 23px; font-size: 10px; padding: 0 7px; }
+  .thumb-badge.thumb-payback { height: 24px; padding: 0 7px; border-radius: 5px; font-size: 11px; }
+  .card[data-payback="1"] .thumb-dday { top: 8px; bottom: auto; }
   .card-body { padding: 10px 11px 12px; }
   .card-top { gap: 5px; }
   .card-brand { font-size: 9.5px; letter-spacing: .05em; }
@@ -778,6 +796,8 @@ html:not(.ads-on) .ad-slot { display: none; }
   .card-grid { gap: 14px 9px; }
   .card-body { padding: 9px 10px 11px; }
   .card-title { font-size: 13px; }
+  .thumb-badge.thumb-payback { padding: 0 6px; font-size: 10.5px; }
+  .thumb-badge.thumb-reward { padding: 0 7px; font-size: 12px; }
   .brand-word { font-size: 19px; }
   .scope-tabs, .header-nav { gap: 10px; }
   .nav-link { font-size: 11.5px; }
