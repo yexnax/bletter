@@ -91,7 +91,7 @@
       });
     } catch (e) { return ""; }
   }
-  function toast(msg) {
+  function toast(msg, ms) {
     var el = $("#authToast");
     if (!el) {
       el = document.createElement("div");
@@ -104,7 +104,8 @@
     el.textContent = msg;
     el.classList.add("is-show");
     clearTimeout(toast._t);
-    toast._t = setTimeout(function () { el.classList.remove("is-show"); }, 2600);
+    var dur = Number(ms) > 0 ? Number(ms) : 2600;
+    toast._t = setTimeout(function () { el.classList.remove("is-show"); }, dur);
   }
 
   function translateError(err) {

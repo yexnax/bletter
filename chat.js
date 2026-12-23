@@ -39,10 +39,11 @@
     el.removeAttribute("tabindex");
     el.removeAttribute("title");
   }
-  function toast(msg) {
+  function toast(msg, ms) {
     clearToastClick();
+    var dur = Number(ms) > 0 ? Number(ms) : 2600;
     var A = window.BletterAuth;
-    if (A && A.toast) { A.toast(msg); return; }
+    if (A && A.toast) { A.toast(msg, dur); return; }
     var el = $("#authToast");
     if (!el) {
       el = document.createElement("div");
@@ -55,11 +56,11 @@
     el.textContent = msg;
     el.classList.add("is-show");
     clearTimeout(toast._t);
-    toast._t = setTimeout(function () { el.classList.remove("is-show"); }, 2600);
+    toast._t = setTimeout(function () { el.classList.remove("is-show"); }, dur);
   }
   // 새 메시지 토스트 — 누르면 그 자리에서 해당 1:1 채팅방 드로어를 엽니다.
   function toastOpenChat(msg, roomId) {
-    toast(msg);
+    toast(msg, 5200);
     var el = $("#authToast");
     if (!el) return;
     el.classList.add("is-clickable");
@@ -80,7 +81,10 @@
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(e); }
     };
     clearTimeout(toastOpenChat._t);
-    toastOpenChat._t = setTimeout(function () { clearToastClick(); }, 2600);
+    toastOpenChat._t = setTimeout(function () {
+      clearToastClick();
+      el.classList.remove("is-show");
+    }, 5200);
   }
   function fmtTime(iso) {
     try {
