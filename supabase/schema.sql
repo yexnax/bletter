@@ -164,10 +164,10 @@ insert into public.point_rules (key, value) values
   ('daily_weight_300', 2),
   ('streak_bonus_every', 7),
   ('streak_bonus', 1000),
-  ('fee_post_together', 0),
-  ('fee_post_swap', 200),
-  ('fee_post_daily', 300),
-  ('fee_post_talk', 300),
+  ('fee_post_together', 10),
+  ('fee_post_swap', 10),
+  ('fee_post_daily', 10),
+  ('fee_post_talk', 10),
   ('fee_bump', 100),
   ('report_hide_threshold', 3)
 on conflict (key) do nothing;
@@ -215,8 +215,8 @@ create table if not exists public.lounge_posts (
   bumped_at         timestamptz not null default now(),
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now(),
-  -- 동행·촬영 보상: 무료 품앗이(0P) 또는 포인트 지급(최소 1,000P)만 허용 — 1~999P 차단
-  constraint lounge_posts_together_reward_rule check (category <> 'together' or reward_points = 0 or reward_points >= 1000)
+  -- 동행·촬영 보상: 0P(무료 품앗이)부터 100,000P까지 자유 — 0P 이상이면 모두 허용
+  constraint lounge_posts_together_reward_rule check (category <> 'together' or reward_points >= 0)
 );
 create index if not exists lounge_posts_bumped_idx on public.lounge_posts (bumped_at desc);
 create index if not exists lounge_posts_status_idx on public.lounge_posts (status);
@@ -233,17 +233,12 @@ begin
       check (contact_method is null or contact_method in ('chat','instagram','openchat','email','other'));
   end if;
 end $$;
--- 기존 DB에도 동행·촬영 보상 규칙(0P 또는 1,000P 이상)을 안전하게 추가 — 새 행부터 검증(NOT VALID)
-do $$
-begin
-  if not exists (
-    select 1 from pg_constraint where conname = 'lounge_posts_together_reward_rule'
-  ) then
-    alter table public.lounge_posts
-      add constraint lounge_posts_together_reward_rule
-      check (category <> 'together' or reward_points = 0 or reward_points >= 1000) not valid;
-  end if;
-end $$;
+-- 기존 DB의 옛 동행·촬영 보상 규칙(0P 또는 1,000P 이상)을 제거하고 0P 이상 자유 규칙으로 교체
+--   (반복 실행해도 안전 · 새 행부터 검증(NOT VALID))
+alter table public.lounge_posts drop constraint if exists lounge_posts_together_reward_rule;
+alter table public.lounge_posts
+  add constraint lounge_posts_together_reward_rule
+  check (category <> 'together' or reward_points >= 0) not valid;
 
 alter table public.lounge_posts enable row level security;
 
@@ -280,25 +275,25 @@ begin
   end if;
 
   if new.category = 'together' then
-    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_together'), 0);
+    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_together'), 10);
   elsif new.category = 'swap' then
-    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_swap'), 200);
+    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_swap'), 10);
     if not coalesce(new.swap_allowed, false) then
       raise exception 'lounge_swap_requires_ack';
     end if;
   elsif new.category = 'daily' then
-    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_daily'), 300);
+    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_daily'), 10);
   elsif new.category = 'talk' then
-    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_talk'), 300);
+    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_talk'), 10);
   end if;
 
   if new.category <> 'together' and coalesce(new.reward_points, 0) > 0 then
     raise exception 'lounge_reward_only_together';
   end if;
 
-  -- 동행·촬영: 무료 품앗이(0P) 허용 · 포인트 지급은 최소 1,000P 이상만 (1~999P 차단)
-  if new.category = 'together' and coalesce(new.reward_points, 0) > 0 and coalesce(new.reward_points, 0) < 1000 then
-    raise exception 'lounge_together_min_reward';
+  -- 동행·촬영: 0P(무료 품앗이)부터 자유 — 0P 미만(음수)만 차단
+  if new.category = 'together' and coalesce(new.reward_points, 0) < 0 then
+    raise exception 'lounge_together_reward_negative';
   end if;
 
   update public.profiles
@@ -920,6 +915,111 @@ begin
   return jsonb_build_object('ok', true, 'report_count', v_count, 'hidden', v_count >= v_threshold);
 end;
 $$;
+
+-- ---------------------------------------------------------------
+-- 12-5. 기존 DB용 마이그레이션 — 글쓰기 수수료 전 카테고리 10P 통일 · 동행·촬영 보상 0P 이상 자유
+--   이미 라운지가 열린 프로젝트는 이 블록을 SQL Editor에서 1회 실행하면
+--   point_rules(수수료 10P) · CHECK(reward_points >= 0) · 글쓰기 트리거가 함께 갱신됩니다.
+--   LIVE DB에는 point_rules.note 열이 있을 수 있어 있으면 함께 채우고, 없으면 key/value만 넣는다.
+-- ---------------------------------------------------------------
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+     where table_schema = 'public' and table_name = 'point_rules' and column_name = 'note'
+  ) then
+    insert into public.point_rules (key, value, note) values
+      ('fee_post_together', 10, '동행·촬영 글 작성 수수료 (전 카테고리 10P 통일)'),
+      ('fee_post_swap', 10, '교환·쉐어 글 작성 수수료 (전 카테고리 10P 통일)'),
+      ('fee_post_daily', 10, '라운지 톡 · 일상 글 작성 수수료 (전 카테고리 10P 통일)'),
+      ('fee_post_talk', 10, '라운지 톡 · 자유 글 작성 수수료 (전 카테고리 10P 통일)')
+    on conflict (key) do update set value = excluded.value, note = excluded.note;
+  else
+    insert into public.point_rules (key, value) values
+      ('fee_post_together', 10),
+      ('fee_post_swap', 10),
+      ('fee_post_daily', 10),
+      ('fee_post_talk', 10)
+    on conflict (key) do update set value = excluded.value;
+  end if;
+end $$;
+
+-- 옛 규칙(0P 또는 1,000P 이상) 제거 → 0P 이상 자유
+alter table public.lounge_posts drop constraint if exists lounge_posts_together_reward_rule;
+alter table public.lounge_posts
+  add constraint lounge_posts_together_reward_rule
+  check (category <> 'together' or reward_points >= 0) not valid;
+
+-- 글 작성 트리거 함수 갱신 (수수료 10P 통일 · 동행·촬영 reward_points >= 0)
+create or replace function public.lounge_posts_before_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid  uuid := auth.uid();
+  v_fee  integer := 0;
+  v_bal  integer;
+begin
+  if v_uid is null or new.author_id <> v_uid then
+    raise exception 'not_authenticated';
+  end if;
+
+  if new.category = 'together' then
+    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_together'), 10);
+  elsif new.category = 'swap' then
+    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_swap'), 10);
+    if not coalesce(new.swap_allowed, false) then
+      raise exception 'lounge_swap_requires_ack';
+    end if;
+  elsif new.category = 'daily' then
+    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_daily'), 10);
+  elsif new.category = 'talk' then
+    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_talk'), 10);
+  end if;
+
+  if new.category <> 'together' and coalesce(new.reward_points, 0) > 0 then
+    raise exception 'lounge_reward_only_together';
+  end if;
+
+  -- 동행·촬영: 0P(무료 품앗이)부터 자유 — 0P 미만(음수)만 차단
+  if new.category = 'together' and coalesce(new.reward_points, 0) < 0 then
+    raise exception 'lounge_together_reward_negative';
+  end if;
+
+  update public.profiles
+     set points = points - v_fee - coalesce(new.reward_points, 0), updated_at = now()
+   where id = v_uid and points >= v_fee + coalesce(new.reward_points, 0)
+  returning points into v_bal;
+
+  if v_bal is null then
+    raise exception 'insufficient_points';
+  end if;
+
+  if v_fee > 0 then
+    insert into public.point_ledger (user_id, amount, balance_after, reason, memo)
+    values (v_uid, -v_fee, v_bal + coalesce(new.reward_points, 0), 'post_fee', '라운지 글 작성 수수료');
+  end if;
+  if coalesce(new.reward_points, 0) > 0 then
+    insert into public.point_ledger (user_id, amount, balance_after, reason, memo)
+    values (v_uid, -new.reward_points, v_bal, 'reward_escrow', '보상 에스크로');
+    new.escrow_points := new.reward_points;
+  else
+    new.escrow_points := 0;
+  end if;
+
+  new.status := 'open';
+  new.report_count := 0;
+  new.bumped_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists lounge_posts_before_insert on public.lounge_posts;
+create trigger lounge_posts_before_insert
+  before insert on public.lounge_posts
+  for each row execute function public.lounge_posts_before_insert();
 
 -- ---------------------------------------------------------------
 -- 13. 권한 (anon · authenticated)

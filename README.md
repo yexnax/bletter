@@ -452,6 +452,18 @@ python3 scripts/validate_data.py data/campaigns.json
 | 보존 | 7일 연속 보너스 `1,000P` · `동행·촬영` / `교환·쉐어` / `라운지 톡` 메뉴·기능·수수료(200/300/300/100P) · 헤더 4메뉴 · AdSense · `crawl.yml` · `contactEmail`(`ad@bletter.kr`) · `supabase-config.js`(`enabled:false`) 그대로 |
 | 캐시 | 전 페이지 `?v=20261223-letter1`, `sw.js` `bletter-v17` |
 
+### 2026-12-23 (16) 라운지 초반 활성화 — 글쓰기 수수료 전 카테고리 10P 통일 · 동행·촬영 보상 0P부터 자유 설정
+
+| 항목 | 결과 |
+| --- | --- |
+| 글쓰기 수수료 10P 통일 | `동행·촬영` · `교환·쉐어` · `라운지 톡(일상/자유)` 글 작성 수수료를 전부 **`10P`**로 통일. `lounge.js` `rules.fee_post_*` 기본값 10 + `FEE_KEYS`는 `point_rules` 구값을 무시하고 10P 고정, `lounge.html` `data-rule` 4곳도 10P 표시. **`끌어올리기 100P` · 오늘의 레터 100~300P(90/8/2%) · 7일 연속 보너스 1,000P는 그대로** |
+| 동행·촬영 보상 0P부터 자유 | 기존 `0P 또는 1,000P 이상` 제약 해제 → **`0P` 이상 자유 입력**. 글쓰기 모달 라디오 **`포인트 지급 (원하는 만큼 자유 설정)`** / **`무료 품앗이 (0P)`**, 지급 포인트 입력 `min="0"` · `max="100000"` · `step="100"`(권장) · 기본값 `0`. 안내 `빨리 구하고 싶으면 포인트를 올려 보세요! 0P면 무료 품앗이로 표시돼요.` · 오류 `지급 포인트는 0P부터 100,000P까지 숫자로 입력해 주세요.` |
+| 배지·필터 유지 | **`0P` → 회색 `무료 품앗이` 라벨**, **`1P` 이상 → 버터옐로 `💛 포인트 지급 · {N}P` 배지**(카드·상세 모달) + 게시판 상단 **`포인트 지급만` 토글**에 노출(`reward_points >= 1`) |
+| `supabase/schema.sql` | `point_rules` 시드 `fee_post_together/swap/daily/talk` = **10** · `lounge_posts_together_reward_rule` CHECK **`category <> 'together' or reward_points >= 0`** · 트리거 `lounge_posts_before_insert` 수수료 폴백 10P · `lounge_together_min_reward` 제거(음수만 `lounge_together_reward_negative`) · 기존 DB용 **`12-5` 마이그레이션 블록**(point_rules upsert + `DROP CONSTRAINT IF EXISTS` 후 `reward_points >= 0` 재생성 + 트리거 함수 재정의, SQL Editor 1회 실행) |
+| 보존 | 메뉴명 `동행·촬영` / `교환·쉐어` / `라운지 톡` · `교환·쉐어` 사진 첨부 + `교환은 당사자 간 책임임을 확인합니다.` · `동행·촬영` 구조화 폼 + 지역·날짜·포인트 토글 필터 · 헤더 4메뉴 · AdSense · `crawl.yml` · `contactEmail`(`ad@bletter.kr`) · `supabase-config.js`(`enabled:false`) 그대로 |
+| 캐시 | 전 페이지 `?v=20261223-fee10p1`, `sw.js` `bletter-v18` |
+| ⚠ LIVE DB | `point_rules` 라이브 조회값이 아직 구값(`fee_post_together 0` · `swap 200` · `daily 300` · `talk 300`) — Supabase 로그인/토큰이 없어 SQL Editor 실행 불가. 예나가 `schema.sql` **`12-5` 블록**을 1회 실행하면 DB 트리거도 10P·0P 이상 자유로 바뀜 |
+
 ---
 
 ## 10. 남은 일 / 다음 단계

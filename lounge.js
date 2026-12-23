@@ -46,9 +46,14 @@
     talk: { label: "라운지 톡 · 자유", short: "자유" }
   };
 
-  // 동행·촬영 최소 지급 포인트 · 구조화 정보(본문 [동행정보] 헤더로 저장 · DB 컬럼 없이도 호환)
-  var TOGETHER_MIN_POINTS = 1000;
-  var TOGETHER_MIN_MSG = "동행·촬영은 최소 1,000P 이상 지급해야 등록할 수 있어요.";
+  // 전 카테고리 글쓰기 수수료 10P 통일 — DB point_rules 마이그레이션 전에도 화면·검증은 10P 고정
+  var WRITE_FEE = 10;
+  var FEE_KEYS = ["fee_post_together", "fee_post_swap", "fee_post_daily", "fee_post_talk"];
+  // 동행·촬영 보상: 0P(무료 품앗이)부터 100,000P까지 자유 · 1P 이상이면 포인트 지급 배지/필터 대상
+  var TOGETHER_PAID_MIN = 1;
+  var TOGETHER_MAX_POINTS = 100000;
+  var TOGETHER_REWARD_MSG = "지급 포인트는 0P부터 100,000P까지 숫자로 입력해 주세요.";
+  var TOGETHER_ESCROW_HINT = "지급 포인트는 에스크로로 잠기고, 글을 마감하거나 삭제하면 남은 보상이 자동으로 돌아와요.";
   var TOGETHER_MARK = "[동행정보]";
   var TOGETHER_REGIONS = [
     "서울·성수", "서울·강남", "서울·홍대·연남", "서울·명동·을지로", "서울·기타",
@@ -62,10 +67,10 @@
     daily_max: 300,
     streak_bonus_every: 7,
     streak_bonus: 1000,
-    fee_post_together: 0,
-    fee_post_swap: 200,
-    fee_post_daily: 300,
-    fee_post_talk: 300,
+    fee_post_together: 10,
+    fee_post_swap: 10,
+    fee_post_daily: 10,
+    fee_post_talk: 10,
     fee_bump: 100,
     report_hide_threshold: 3
   };
@@ -229,7 +234,7 @@
     if (/not_authenticated/i.test(m) || code === "PGRST301" || /jwt/i.test(m)) return "로그인이 만료됐어요. 다시 로그인해 주세요.";
     if (/lounge_swap_requires_ack/i.test(m)) return "교환·쉐어 글은 ‘교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.";
     if (/lounge_reward_only_together/i.test(m)) return "보상 포인트는 동행·촬영 글에만 걸 수 있어요.";
-    if (/lounge_together_min_reward|lounge_posts_together_reward_rule/i.test(m)) return TOGETHER_MIN_MSG;
+    if (/lounge_together_min_reward|lounge_posts_together_reward_rule|lounge_together_reward_negative/i.test(m)) return TOGETHER_REWARD_MSG;
     if (/cannot_report_own_post/i.test(m)) return "내 글은 신고할 수 없어요.";
     if (/already_reported/i.test(m)) return "이미 신고한 글이에요.";
     if (/post_not_found/i.test(m)) return "글을 찾을 수 없어요. 새로고침해 주세요.";
@@ -256,8 +261,11 @@
     return sb.from("point_rules").select("key,value").then(function (res) {
       if (res.error) { pushErr(res.error); return; }
       (res.data || []).forEach(function (r) {
-        if (r && typeof r.value === "number") rules[r.key] = r.value;
+        if (!r || typeof r.value !== "number") return;
+        if (FEE_KEYS.indexOf(r.key) !== -1) return; // 글쓰기 수수료는 전 카테고리 10P 통일 (DB 구값 무시)
+        rules[r.key] = r.value;
       });
+      FEE_KEYS.forEach(function (k) { rules[k] = WRITE_FEE; });
       applyRuleText();
       updateFee();
     }).catch(function (e) { pushErr(e); });
@@ -391,7 +399,7 @@
       posts = posts.filter(function (p) { return regionOf(p) === state.region; });
     }
     if (state.pointsOnly) {
-      posts = posts.filter(function (p) { return Number(p.reward_points) >= TOGETHER_MIN_POINTS; });
+      posts = posts.filter(function (p) { return Number(p.reward_points) >= TOGETHER_PAID_MIN; });
     }
     posts = posts.slice();
     if (state.sort === "soon") {
@@ -418,7 +426,7 @@
   }
 
   function isPaidTogether(p) {
-    return p && p.category === "together" && Number(p.reward_points) >= TOGETHER_MIN_POINTS;
+    return p && p.category === "together" && Number(p.reward_points) >= TOGETHER_PAID_MIN;
   }
   function pointBadgeHTML(points, cls) {
     return '<span class="' + (cls || "board-point-badge") + '">💛 포인트 지급 · ' + fmtNum(points) + "P</span>";
@@ -475,7 +483,8 @@
   function boardGuideHTML(tab) {
     if (tab === "together") {
       return "<strong>동행·촬영</strong> — 함께 촬영하거나 동행할 크리에이터를 구해요. " +
-        "<strong>무료 품앗이(0P)</strong> 또는 <strong>포인트 지급</strong> 중 골라 올릴 수 있고, 포인트 지급은 최소 <strong>" + fmtNum(TOGETHER_MIN_POINTS) + "P</strong> 이상(100P 단위)만 가능해요. " +
+        "<strong>무료 품앗이(0P)</strong> 또는 <strong>포인트 지급</strong> 중 골라 올릴 수 있고, 포인트 지급은 <strong>0P부터 100,000P까지</strong> 자유롭게 정할 수 있어요(100P 단위 권장). " +
+        "빨리 구하고 싶으면 포인트를 올려 보세요! 글 작성 수수료 <strong>" + fmtNum(rules.fee_post_together) + "P</strong>. " +
         "지급 포인트는 에스크로로 잠겼다가 글을 마감하거나 삭제하면 남은 보상이 자동으로 돌아와요.";
     }
     if (tab === "swap") {
@@ -892,7 +901,7 @@
         '<div class="modal-body write-body">' +
           '<p class="auth-eyebrow">WRITE A POST</p>' +
           '<h2 class="write-title" id="writeTitle">라운지에 글쓰기</h2>' +
-          '<p class="write-lead">어떤 글을 올릴까요? 글 작성에 따라 브레터 포인트(P)가 차감돼요.</p>' +
+          '<p class="write-lead">어떤 글을 올릴까요? 글 작성 수수료는 모든 카테고리 <strong>' + fmtNum(WRITE_FEE) + 'P</strong>예요.</p>' +
           '<div class="write-cats" role="tablist" aria-label="글 분류">' +
             '<button type="button" class="write-cat" role="tab" data-wcat="together">동행·촬영</button>' +
             '<button type="button" class="write-cat" role="tab" data-wcat="swap">교환·쉐어</button>' +
@@ -924,16 +933,16 @@
             '<div class="write-reward" id="wmReward" hidden>' +
               '<div class="write-paymode" role="radiogroup" aria-label="보상 방식">' +
                 '<label class="write-pay-option"><input type="radio" name="payMode" value="points" checked>' +
-                  '<span>포인트 지급 <small>최소 1,000P</small></span></label>' +
+                  '<span>포인트 지급 <small>(원하는 만큼 자유 설정)</small></span></label>' +
                 '<label class="write-pay-option"><input type="radio" name="payMode" value="free">' +
-                  '<span>무료 품앗이 <small>0P</small></span></label>' +
+                  '<span>무료 품앗이 <small>(0P)</small></span></label>' +
               "</div>" +
               '<div id="wmRewardInputWrap">' +
-                '<label class="auth-field"><span>지급 포인트 <small>최소 1,000P ~ 100,000P · 100P 단위</small></span>' +
-                  '<input type="number" name="reward" min="1000" max="100000" step="100" value="1000" inputmode="numeric"></label>' +
-                '<p class="write-hint">' + TOGETHER_MIN_MSG + ' 지급 포인트는 에스크로로 잠기고, 글을 마감하거나 삭제하면 남은 보상이 자동으로 돌아와요.</p>' +
+                '<label class="auth-field"><span>지급 포인트 <small>0P ~ 100,000P · 100P 단위 권장</small></span>' +
+                  '<input type="number" name="reward" min="0" max="100000" step="100" value="0" placeholder="예: 500" inputmode="numeric"></label>' +
+                '<p class="write-hint">빨리 구하고 싶으면 포인트를 올려 보세요! 0P면 무료 품앗이로 표시돼요. ' + TOGETHER_ESCROW_HINT + '</p>' +
               "</div>" +
-              '<p class="write-hint" id="wmFreeHint" hidden>무료 품앗이는 포인트 없이 서로의 촬영·동행을 돕는 글이에요.</p>' +
+              '<p class="write-hint" id="wmFreeHint" hidden>무료 품앗이는 포인트 없이 서로의 촬영·동행을 돕는 글이에요. 포인트를 걸고 싶으면 <strong>포인트 지급</strong>을 선택해 보세요.</p>' +
             "</div>" +
 
             '<div class="write-swap" id="wmSwap" hidden>' +
@@ -962,7 +971,7 @@
             "</div>" +
 
             '<div class="write-rules" id="wmRules" hidden>' +
-              "<strong>단순 홍보·맞팔 글은 금지돼요.</strong> 라운지 톡 글은 <strong id=\"wmRulesFee\">300P</strong>가 차감되고, 신고가 누적된 글은 숨김 처리돼요." +
+              "<strong>단순 홍보·맞팔 글은 금지돼요.</strong> 라운지 톡 글은 <strong id=\"wmRulesFee\">10P</strong>가 차감되고, 신고가 누적된 글은 숨김 처리돼요." +
             "</div>" +
 
             '<div class="write-row" id="wmLocRow">' +
@@ -1169,9 +1178,9 @@
       } else {
         var rewardRaw = String(form.reward.value == null ? "" : form.reward.value).trim();
         reward = parseInt(rewardRaw, 10);
-        if (rewardRaw === "" || !isFinite(reward) || reward < TOGETHER_MIN_POINTS) minInvalid = true;
+        if (rewardRaw === "" || !isFinite(reward) || reward < 0 || reward > TOGETHER_MAX_POINTS) minInvalid = true;
         if (!isFinite(reward) || reward < 0) reward = 0;
-        if (reward > 100000) reward = 100000;
+        if (reward > TOGETHER_MAX_POINTS) reward = TOGETHER_MAX_POINTS;
       }
     }
     var escrow = reward;
@@ -1197,12 +1206,12 @@
       submit.disabled = needAck || short || imgsBlocked || minInvalid;
       submit.title = needAck ? "교환은 당사자 간 책임임을 확인합니다.에 체크해 주세요."
         : (imgsBlocked ? "사진 저장소 오픈 준비 중이에요. 사진을 빼면 지금 바로 등록할 수 있어요."
-        : (minInvalid ? TOGETHER_MIN_MSG
+        : (minInvalid ? TOGETHER_REWARD_MSG
         : (short ? "포인트가 부족해요." : "")));
     }
     if (needAck) showWriteMsg("교환·쉐어 글은 ‘교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.", false);
     else if (imgsBlocked) showWriteMsg("사진 저장소가 아직 연결되지 않았어요. 사진을 빼고 등록하거나 저장소 연결 후 다시 시도해 주세요.", true);
-    else if (minInvalid) showWriteMsg(TOGETHER_MIN_MSG, true);
+    else if (minInvalid) showWriteMsg(TOGETHER_REWARD_MSG, true);
     else if (short) showWriteMsg("포인트가 부족해요. 필요 " + fmtNum(fee + escrow) + "P · 보유 " + fmtNum(bal) + "P", true);
     else showWriteMsg("", false);
   }
@@ -1303,8 +1312,7 @@
         } else {
           var rewardRaw = String(form.reward.value == null ? "" : form.reward.value).trim();
           reward = parseInt(rewardRaw, 10);
-          if (rewardRaw === "" || !isFinite(reward) || reward < TOGETHER_MIN_POINTS) return showWriteMsg(TOGETHER_MIN_MSG, true);
-          if (reward > 100000) return showWriteMsg("지급 포인트는 100,000P 이하로 입력해 주세요.", true);
+          if (rewardRaw === "" || !isFinite(reward) || reward < 0 || reward > TOGETHER_MAX_POINTS) return showWriteMsg(TOGETHER_REWARD_MSG, true);
         }
       }
       if (cat === "swap" && !(form.swapAck && form.swapAck.checked)) {
