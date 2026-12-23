@@ -736,7 +736,7 @@ html:not(.ads-on) .ad-slot { display: none; }
 .footer-link-btn:hover { color: #fff; }
 .footer-link-btn { font-family: inherit; }
 
-/* ───────────── 소개·안내 모달 (초심플 화이트 카드) ───────────── */
+/* ───────────── 소개서 빠른 안내 모달 (초심플 화이트 카드) ───────────── */
 .nav-btn { border: 0; background: transparent; cursor: pointer; }
 body.modal-open { overflow: hidden; }
 .modal-backdrop {
@@ -776,7 +776,7 @@ body.modal-open { overflow: hidden; }
 @keyframes modalBackdropIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes modalCardIn { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
-/* 소개·안내 모달 본문 — 워드마크 + 1줄 소개 + 문의/소개서 2버튼 + 얇은 푸터 */
+/* 빠른 안내 모달 본문 — 워드마크 + 1줄 소개 + 문의/소개서 2버튼 + 얇은 푸터 */
 .about-modal { max-width: 440px; border-radius: 14px; }
 .about-modal-body { padding: 34px 30px 22px; text-align: center; }
 .about-modal-word {
@@ -898,7 +898,7 @@ body.modal-open { overflow: hidden; }
   .legal-footer .footer-inner { grid-template-columns: 1fr; gap: 18px; }
 }
 
-/* ───────────── 소개서: 광고·제휴 상품 & Bletter Private ───────────── */
+/* ───────────── 소개서: 광고·제휴 상품 ───────────── */
 .about-offers { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 52px; }
 .about-offer-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .about-offer {
@@ -909,6 +909,7 @@ body.modal-open { overflow: hidden; }
 .about-offer-eyebrow { font-family: var(--font-en); font-size: 10.5px; font-weight: 700; letter-spacing: .12em; color: var(--muted-2); }
 .about-offer-title { font-size: 18px; font-weight: 800; letter-spacing: -.03em; color: var(--ink); }
 .about-offer-desc { flex: 1 1 auto; font-size: 13px; line-height: 1.75; color: var(--ink-2); font-weight: 500; }
+.about-offer-meta { font-size: 12px; line-height: 1.6; font-weight: 600; letter-spacing: -.01em; color: var(--muted); }
 .about-offer-link {
   display: inline-flex; align-items: center; gap: 6px; margin-top: 6px;
   font-size: 13px; font-weight: 700; color: var(--ink);
@@ -1081,7 +1082,7 @@ body.modal-open { overflow: hidden; }
 }
 
 @media (max-width: 720px) {
-  /* 헤더 메뉴(국내 협업·글로벌 협업·가이드·소개·안내)가 360px 폭에서도 한 줄에 들어가도록 */
+  /* 헤더 메뉴(국내 협업·글로벌 협업·가이드·소개서)가 360px 폭에서도 한 줄에 들어가도록 */
   .header-nav { gap: 10px; }
   .scope-tabs { gap: 10px; }
   .nav-link { font-size: 11.5px; }

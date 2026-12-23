@@ -8,7 +8,7 @@ window.SITE_CONFIG = {
   headerTagline: "크리에이터 협업·콜라보 레터",
   description: "리뷰노트·링블·디너의여왕·아싸뷰·브랜더진·인포크딜 등 국내 크리에이터·인플루언서 협업·협찬 캠페인과 샤오홍슈·글로벌 협업 캠페인을 한 번에 검색하는 무료 레터",
   // ── 문의·광고 제휴 이메일 (단일 설정) ────────────────────────────
-  //   이 값 1곳만 바꾸면 `소개·안내` 모달(index.html) · 브레터 소개서(about.html) ·
+  //   이 값 1곳만 바꾸면 브레터 소개서(about.html) · 가이드(guide.html) ·
   //   개인정보처리방침(privacy.html) · 이용약관(terms.html) 의 모든 문의 주소가
   //   한 번에 교체됩니다. (app.js의 applyConfig와 아래 BletterContact.apply가 반영)
   //   ※ 도메인 메일(예: ad@bletter.kr)은 MX 레코드와 수신함을 먼저 만든 뒤에
@@ -31,7 +31,7 @@ window.SITE_CONFIG = {
       channel: "샤오홍슈",
       rewardKind: "원고료 확정",
       note: "중국 위안화(CNY) 원고료 · 플랫폼 공식 협업",
-      eligibility: "전문호 · 실명인증 · 샤오홍슈 팔로워 1,000+ (현재 499명)",
+      eligibility: "전문호 · 실명인증 · 샤오홍슈 팔로워 1,000+",
       url: "https://pgy.xiaohongshu.com/"
     },
     {
@@ -93,21 +93,21 @@ window.SITE_CONFIG = {
       url: "https://brandconnect.naver.com/"
     },
     {
-      name: "무신사 체험단",
+      name: "무신사 프리유저",
       tag: "앱 전용",
-      note: "무신사 앱·로그인에서 패션·뷰티 체험단 신청",
+      note: "무신사 앱·로그인에서 패션·뷰티 협업 캠페인 신청",
       url: "https://www.musinsa.com/preuser/main"
     },
     {
-      name: "올리브영 체험단",
+      name: "올리브영 뷰티 캠페인",
       tag: "로그인",
-      note: "뷰티 체험단 이벤트 — 로그인 후 신청",
+      note: "뷰티 협업 이벤트 — 로그인 후 신청",
       url: "https://www.oliveyoung.co.kr/store/main/getEventList.do?evtType=100"
     },
     {
       name: "글로우픽",
       tag: "로그인",
-      note: "뷰티 리뷰어 체험단 — 앱·로그인 후 신청",
+      note: "뷰티 리뷰어 협업 — 앱·로그인 후 신청",
       url: "https://www.glowpick.com/events"
     },
     {

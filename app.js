@@ -1171,7 +1171,7 @@
     aboutModal = $("#aboutModal");
     if (!aboutModal) return;
 
-    // 상단 '소개·안내' 및 푸터 '소개·협업 문의' 버튼에서 모달 열기
+    // 상단 '소개서'는 about.html로 바로 이동합니다. (모달은 과거 #about 링크 호환용으로만 유지)
     $$("[data-open-about]").forEach(function (btn) {
       btn.addEventListener("click", function (e) {
         e.preventDefault();
