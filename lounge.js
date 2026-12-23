@@ -46,6 +46,15 @@
     talk: { label: "라운지 톡 · 자유", short: "자유" }
   };
 
+  // 동행·촬영 최소 지급 포인트 · 구조화 정보(본문 [동행정보] 헤더로 저장 · DB 컬럼 없이도 호환)
+  var TOGETHER_MIN_POINTS = 1000;
+  var TOGETHER_MIN_MSG = "동행·촬영은 최소 1,000P 이상 지급해야 등록할 수 있어요.";
+  var TOGETHER_MARK = "[동행정보]";
+  var TOGETHER_REGIONS = [
+    "서울·성수", "서울·강남", "서울·홍대·연남", "서울·명동·을지로", "서울·기타",
+    "인천·경기", "부산·영남", "대구·충청·호남·제주", "기타·온라인"
+  ];
+
   var rules = {
     signup_bonus: 1000,
     referral_bonus_invitee: 1000,
@@ -63,6 +72,9 @@
 
   var state = {
     tab: "all",
+    region: "all",
+    sort: "latest",
+    pointsOnly: false,
     posts: [],
     authors: {},
     loaded: false,
@@ -160,6 +172,56 @@
     return { body: text.slice(0, idx), contact: text.slice(idx + CONTACT_MARK.length).trim() };
   }
 
+  /* [동행정보] 지역: 서울·성수 | 장소: ... | 일시: 2026-12-27 14:00 | 요청: ... */
+  function composeTogetherInfo(t) {
+    var parts = [];
+    if (t.region) parts.push("지역: " + t.region);
+    if (t.place) parts.push("장소: " + t.place);
+    if (t.when) parts.push("일시: " + t.when);
+    if (t.request) parts.push("요청: " + t.request);
+    return parts.length ? TOGETHER_MARK + " " + parts.join(" | ") : "";
+  }
+  function parseTogether(body) {
+    var raw = splitContact(body).body;
+    var info = { region: "", place: "", when: "", date: "", time: "", request: "", rest: raw };
+    var idx = raw.indexOf(TOGETHER_MARK);
+    if (idx === -1) return info;
+    var after = raw.slice(idx + TOGETHER_MARK.length);
+    var nl = after.indexOf("\n");
+    var line = (nl === -1 ? after : after.slice(0, nl)).trim();
+    var rest = nl === -1 ? "" : after.slice(nl + 1).replace(/^\s+/, "");
+    line.split("|").forEach(function (seg) {
+      var s = seg.trim();
+      var m = s.match(/^(지역|장소|일시|요청)\s*[:：]\s*(.*)$/);
+      if (!m) return;
+      var key = m[1], val = m[2].trim();
+      if (key === "지역") info.region = val;
+      else if (key === "장소") info.place = val;
+      else if (key === "일시") {
+        info.when = val;
+        var dm = val.match(/^(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?/);
+        if (dm) { info.date = dm[1]; info.time = dm[2] || ""; }
+      }
+      else if (key === "요청") info.request = val;
+    });
+    info.rest = (idx === 0 ? rest : (raw.slice(0, idx) + rest)).trim();
+    return info;
+  }
+  function regionOf(p) {
+    if (p.category === "together") {
+      var pi = parseTogether(p.body);
+      if (pi.region) return pi.region;
+    }
+    return String((p && p.location) || "").trim();
+  }
+  function whenTsOf(p) {
+    if (p.category !== "together") return Infinity;
+    var pi = parseTogether(p.body);
+    if (!pi.date) return Infinity;
+    var t = new Date(pi.date + "T" + (pi.time || "23:59") + ":00+09:00").getTime();
+    return isFinite(t) ? t : Infinity;
+  }
+
   function mapDbError(err) {
     var m = String((err && (err.message || err.error_description)) || err || "");
     var code = String((err && err.code) || "");
@@ -167,6 +229,7 @@
     if (/not_authenticated/i.test(m) || code === "PGRST301" || /jwt/i.test(m)) return "로그인이 만료됐어요. 다시 로그인해 주세요.";
     if (/lounge_swap_requires_ack/i.test(m)) return "교환·쉐어 글은 ‘교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.";
     if (/lounge_reward_only_together/i.test(m)) return "보상 포인트는 동행·촬영 글에만 걸 수 있어요.";
+    if (/lounge_together_min_reward|lounge_posts_together_reward_rule/i.test(m)) return TOGETHER_MIN_MSG;
     if (/cannot_report_own_post/i.test(m)) return "내 글은 신고할 수 없어요.";
     if (/already_reported/i.test(m)) return "이미 신고한 글이에요.";
     if (/post_not_found/i.test(m)) return "글을 찾을 수 없어요. 새로고침해 주세요.";
@@ -321,14 +384,44 @@
   }
 
   function filteredPosts() {
+    var posts = state.posts;
     var cats = tabCategories(state.tab);
-    if (!cats) return state.posts;
-    return state.posts.filter(function (p) { return cats.indexOf(p.category) !== -1; });
+    if (cats) posts = posts.filter(function (p) { return cats.indexOf(p.category) !== -1; });
+    if (state.region && state.region !== "all") {
+      posts = posts.filter(function (p) { return regionOf(p) === state.region; });
+    }
+    if (state.pointsOnly) {
+      posts = posts.filter(function (p) { return Number(p.reward_points) >= TOGETHER_MIN_POINTS; });
+    }
+    posts = posts.slice();
+    if (state.sort === "soon") {
+      posts.sort(function (a, b) {
+        var ta = whenTsOf(a), tb = whenTsOf(b);
+        if (ta !== tb) return ta - tb;
+        return new Date(b.bumped_at || b.created_at).getTime() - new Date(a.bumped_at || a.created_at).getTime();
+      });
+    } else if (state.sort === "points") {
+      posts.sort(function (a, b) {
+        var d = Number(b.reward_points || 0) - Number(a.reward_points || 0);
+        if (d !== 0) return d;
+        return new Date(b.bumped_at || b.created_at).getTime() - new Date(a.bumped_at || a.created_at).getTime();
+      });
+    }
+    return posts;
   }
 
   function excerptOf(body) {
-    var b = splitContact(body).body.replace(/\s+/g, " ").trim();
+    var b = splitContact(body).body;
+    if (b.indexOf(TOGETHER_MARK) !== -1) b = parseTogether(b).rest;
+    b = b.replace(/\s+/g, " ").trim();
     return b.length > 90 ? b.slice(0, 90) + "…" : b;
+  }
+
+  function isPaidTogether(p) {
+    return p && p.category === "together" && Number(p.reward_points) >= TOGETHER_MIN_POINTS;
+  }
+  function pointBadgeHTML(points, cls) {
+    return '<span class="' + (cls || "board-point-badge") + '">💛 포인트 지급 · ' + fmtNum(points) + "P</span>";
   }
 
   function boardCardHTML(p) {
@@ -337,8 +430,20 @@
     var nick = author.nickname || "크리에이터";
     var closed = p.status === "closed";
     var reward = "";
-    if (p.category === "together" && Number(p.reward_points) > 0) {
-      reward = '<span class="board-reward">보상 ' + fmtNum(p.reward_points) + "P</span>";
+    var togetherInfo = "";
+    if (p.category === "together") {
+      var ti = parseTogether(p.body);
+      if (ti.region || ti.date || ti.time || ti.request || ti.place) {
+        var chips = "";
+        if (ti.region) chips += '<span class="bt-chip"><b>지역</b>' + esc(ti.region) + "</span>";
+        if (ti.date) chips += '<span class="bt-chip"><b>날짜</b>' + esc(ti.date) + "</span>";
+        if (ti.time) chips += '<span class="bt-chip"><b>시간</b>' + esc(ti.time) + "</span>";
+        if (ti.place) chips += '<span class="bt-chip"><b>장소</b>' + esc(ti.place) + "</span>";
+        togetherInfo = '<span class="board-together-info">' + chips +
+          (ti.request ? '<span class="bt-request"><b>요청</b>' + esc(ti.request) + "</span>" : "") + "</span>";
+      }
+      if (isPaidTogether(p)) reward = pointBadgeHTML(p.reward_points, "board-point-badge");
+      else reward = '<span class="board-free-badge">무료 품앗이</span>';
     } else if (p.category === "swap") {
       reward = '<span class="board-swap">1:1 교환</span>';
     }
@@ -347,10 +452,12 @@
         '<button type="button" class="board-card' + (closed ? " is-closed" : "") + '" data-post-id="' + esc(p.id) + '">' +
           '<span class="board-top">' +
             '<span class="board-cat board-cat-' + esc(p.category) + '">' + esc(cat.label) + "</span>" +
-            (p.location ? '<span class="board-loc">' + esc(p.location) + "</span>" : "") +
+            (p.category !== "together" && p.location ? '<span class="board-loc">' + esc(p.location) + "</span>" : "") +
             (closed ? '<span class="board-closed">마감</span>' : "") +
           "</span>" +
+          (reward && p.category === "together" ? '<span class="board-point-row">' + reward + "</span>" : "") +
           '<strong class="board-title">' + esc(p.title) + "</strong>" +
+          togetherInfo +
           ((state.postImages[p.id] && state.postImages[p.id][0] && state.postImages[p.id][0].url)
             ? '<span class="board-thumb"><img src="' + esc(state.postImages[p.id][0].url) + '" alt="" loading="lazy"></span>'
             : "") +
@@ -358,7 +465,7 @@
           '<span class="board-foot">' +
             '<span class="board-author">' + esc(nick) + "</span>" +
             '<span class="board-time">' + esc(timeAgo(p.bumped_at || p.created_at)) + "</span>" +
-            reward +
+            (p.category === "swap" ? reward : "") +
           "</span>" +
         "</button>" +
       "</li>"
@@ -367,8 +474,9 @@
 
   function boardGuideHTML(tab) {
     if (tab === "together") {
-      return "<strong>동행·촬영</strong> — 함께 촬영하거나 동행할 크리에이터를 구해요. 글 작성 수수료 <strong>" + fmtNum(rules.fee_post_together) + "P</strong>. " +
-        "보상 포인트를 걸면 에스크로로 잠기고, 글을 마감하거나 삭제하면 남은 보상이 자동으로 돌아와요.";
+      return "<strong>동행·촬영</strong> — 함께 촬영하거나 동행할 크리에이터를 구해요. " +
+        "<strong>무료 품앗이(0P)</strong> 또는 <strong>포인트 지급</strong> 중 골라 올릴 수 있고, 포인트 지급은 최소 <strong>" + fmtNum(TOGETHER_MIN_POINTS) + "P</strong> 이상(100P 단위)만 가능해요. " +
+        "지급 포인트는 에스크로로 잠겼다가 글을 마감하거나 삭제하면 남은 보상이 자동으로 돌아와요.";
     }
     if (tab === "swap") {
       return "<strong>교환·쉐어 — 교환은 당사자 간 책임임을 확인합니다.</strong> " +
@@ -405,9 +513,11 @@
       if (items.length === 0) {
         empty.hidden = false;
         var t = $("#boardEmptyTitle"), d = $("#boardEmptyDesc");
+        var filterOn = (state.region && state.region !== "all") || state.pointsOnly;
         if (t) t.textContent = state.posts.length === 0
           ? "아직 등록된 글이 없어요. 첫 번째 글을 남겨 보세요!"
-          : "이 분류에는 아직 글이 없어요. 첫 번째 글을 남겨 보세요!";
+          : (filterOn ? "이 조건에 맞는 글이 없어요. 필터를 바꿔 보세요."
+            : "이 분류에는 아직 글이 없어요. 첫 번째 글을 남겨 보세요!");
         if (d) d.textContent = "로그인 후 글쓰기 버튼을 눌러 글을 올려 보세요.";
       } else {
         empty.hidden = true;
@@ -569,11 +679,31 @@
     var nick = author.nickname || "크리에이터";
     var parts = splitContact(p.body);
     var closed = p.status === "closed";
+    var ti = p.category === "together" ? parseTogether(p.body) : null;
+    var bodyText = ti ? ti.rest : parts.body;
+    var togetherTagBadge = "";
+    if (p.category === "together") {
+      togetherTagBadge = isPaidTogether(p)
+        ? pointBadgeHTML(p.reward_points, "detail-point-badge")
+        : '<span class="detail-free-badge">무료 품앗이</span>';
+    }
 
     var extra = "";
-    if (p.category === "together" && Number(p.reward_points) > 0) {
-      extra += '<div class="detail-box detail-box-reward"><span>보상 포인트</span><strong>' + fmtNum(p.reward_points) + "P</strong>" +
-        (Number(p.escrow_points) > 0 ? '<small>남은 에스크로 ' + fmtNum(p.escrow_points) + "P</small>" : "<small>에스크로 정산 완료</small>") + "</div>";
+    if (p.category === "together") {
+      if (ti && (ti.region || ti.place || ti.date || ti.time || ti.request)) {
+        var rows = "";
+        if (ti.region) rows += '<div><em>지역</em><b>' + esc(ti.region) + "</b></div>";
+        if (ti.place) rows += '<div><em>상세 장소</em><b>' + esc(ti.place) + "</b></div>";
+        if (ti.date || ti.time) rows += '<div><em>날짜 · 시간</em><b>' + esc((ti.date + " " + ti.time).trim()) + "</b></div>";
+        if (ti.request) rows += '<div><em>요청 내용 · 소요 시간</em><b>' + esc(ti.request) + "</b></div>";
+        extra += '<div class="detail-box detail-box-together"><span>동행·촬영 정보</span><div class="detail-together-grid">' + rows + "</div></div>";
+      }
+      if (isPaidTogether(p)) {
+        extra += '<div class="detail-box detail-box-reward"><span>포인트 지급</span><strong>💛 ' + fmtNum(p.reward_points) + "P</strong>" +
+          (Number(p.escrow_points) > 0 ? '<small>남은 에스크로 ' + fmtNum(p.escrow_points) + "P</small>" : "<small>에스크로 정산 완료</small>") + "</div>";
+      } else {
+        extra += '<div class="detail-box detail-box-free"><span>보상 방식</span><strong>무료 품앗이</strong><small>포인트 지급 없이 서로의 촬영·동행을 돕는 글입니다.</small></div>';
+      }
     }
     if (p.category === "swap") {
       var sw = [];
@@ -610,12 +740,13 @@
         '<div class="modal-body detail-body">' +
           '<div class="detail-tags">' +
             '<span class="board-cat board-cat-' + esc(p.category) + '">' + esc(cat.label) + "</span>" +
-            (p.location ? '<span class="board-loc">' + esc(p.location) + "</span>" : "") +
+            (p.category !== "together" && p.location ? '<span class="board-loc">' + esc(p.location) + "</span>" : "") +
+            togetherTagBadge +
             (closed ? '<span class="board-closed">마감됨</span>' : "") +
           "</div>" +
           '<h2 class="detail-title" id="detailTitle">' + esc(p.title) + "</h2>" +
           '<p class="detail-meta">' + esc(nick) + " · " + esc(fmtFull(p.created_at)) + "</p>" +
-          '<div class="detail-content">' + esc(parts.body).replace(/\n/g, "<br>") + "</div>" +
+          '<div class="detail-content">' + esc(bodyText).replace(/\n/g, "<br>") + "</div>" +
           (parts.contact ? (function () {
             var pc = parseContact(parts.contact);
             var label = pc.label ? "연락 방법 · " + pc.label : "연락 방법";
@@ -748,6 +879,12 @@
     }).join("");
   }
 
+  function togetherRegionOptionsHTML() {
+    return '<option value="">지역을 선택해 주세요</option>' + TOGETHER_REGIONS.map(function (r) {
+      return '<option value="' + esc(r) + '">' + esc(r) + "</option>";
+    }).join("");
+  }
+
   function writeModalHTML(initialGroup) {
     return (
       '<div class="modal write-modal" role="dialog" aria-modal="true" aria-labelledby="writeTitle" tabindex="-1">' +
@@ -768,10 +905,35 @@
             "</div>" +
             '<label class="auth-field"><span>제목 <small>2~80자</small></span><input type="text" name="title" maxlength="80" placeholder="한 줄로 알려 주세요" required></label>' +
             '<label class="auth-field"><span>본문 <small>2~3,000자</small></span><textarea name="body" rows="6" maxlength="2800" placeholder="어떤 도움이나 교환이 필요한지 적어 주세요." required></textarea></label>' +
-            '<div class="write-reward" id="wmReward">' +
-              '<label class="auth-field"><span>보상 포인트 <small>0~100,000P · 100P 단위</small></span>' +
-                '<input type="number" name="reward" min="0" max="100000" step="100" value="0" inputmode="numeric"></label>' +
-              '<p class="write-hint">보상 포인트는 에스크로로 잠겨요. 글을 마감하거나 삭제하면 남은 보상이 자동으로 돌아와요.</p>' +
+
+            '<div class="write-together" id="wmTogether" hidden>' +
+              '<div class="write-row">' +
+                '<label class="auth-field"><span>지역 <small>필수</small></span>' +
+                  '<select name="tRegion" required>' + togetherRegionOptionsHTML() + "</select></label>" +
+                '<label class="auth-field"><span>상세 장소 <small>선택</small></span>' +
+                  '<input type="text" name="tPlace" maxlength="80" placeholder="예: 성수 무신사 뷰티 팝업"></label>' +
+              "</div>" +
+              '<div class="write-row">' +
+                '<label class="auth-field"><span>날짜 <small>선택</small></span><input type="date" name="tDate"></label>' +
+                '<label class="auth-field"><span>시간 <small>선택</small></span><input type="time" name="tTime"></label>' +
+              "</div>" +
+              '<label class="auth-field"><span>요청 내용 · 소요 시간 <small>선택</small></span>' +
+                '<input type="text" name="tRequest" maxlength="100" placeholder="예: 아이폰으로 릴스·사진 촬영 · 30분"></label>' +
+            "</div>" +
+
+            '<div class="write-reward" id="wmReward" hidden>' +
+              '<div class="write-paymode" role="radiogroup" aria-label="보상 방식">' +
+                '<label class="write-pay-option"><input type="radio" name="payMode" value="points" checked>' +
+                  '<span>포인트 지급 <small>최소 1,000P</small></span></label>' +
+                '<label class="write-pay-option"><input type="radio" name="payMode" value="free">' +
+                  '<span>무료 품앗이 <small>0P</small></span></label>' +
+              "</div>" +
+              '<div id="wmRewardInputWrap">' +
+                '<label class="auth-field"><span>지급 포인트 <small>최소 1,000P ~ 100,000P · 100P 단위</small></span>' +
+                  '<input type="number" name="reward" min="1000" max="100000" step="100" value="1000" inputmode="numeric"></label>' +
+                '<p class="write-hint">' + TOGETHER_MIN_MSG + ' 지급 포인트는 에스크로로 잠기고, 글을 마감하거나 삭제하면 남은 보상이 자동으로 돌아와요.</p>' +
+              "</div>" +
+              '<p class="write-hint" id="wmFreeHint" hidden>무료 품앗이는 포인트 없이 서로의 촬영·동행을 돕는 글이에요.</p>' +
             "</div>" +
 
             '<div class="write-swap" id="wmSwap" hidden>' +
@@ -803,8 +965,8 @@
               "<strong>단순 홍보·맞팔 글은 금지돼요.</strong> 라운지 톡 글은 <strong id=\"wmRulesFee\">300P</strong>가 차감되고, 신고가 누적된 글은 숨김 처리돼요." +
             "</div>" +
 
-            '<div class="write-row">' +
-              '<label class="auth-field"><span>지역 <small>선택</small></span><input type="text" name="location" maxlength="40" placeholder="예: 서울 성수"></label>' +
+            '<div class="write-row" id="wmLocRow">' +
+              '<label class="auth-field" id="wmLocationWrap"><span>지역 <small>선택</small></span><input type="text" name="location" maxlength="40" placeholder="예: 서울 성수"></label>' +
               '<label class="auth-field"><span>연락 방법 <small>필수</small></span>' +
                 '<select name="contactMethod" id="wmContactMethod">' + contactMethodOptionsHTML() + "</select></label>" +
             "</div>" +
@@ -969,12 +1131,21 @@
       b.classList.toggle("is-active", on);
       b.setAttribute("aria-selected", on ? "true" : "false");
     });
-    var sub = $("#wmSubcat"), rew = $("#wmReward"), sw = $("#wmSwap"), ru = $("#wmRules");
+    var sub = $("#wmSubcat"), rew = $("#wmReward"), sw = $("#wmSwap"), ru = $("#wmRules"), tw = $("#wmTogether");
     if (sub) sub.hidden = group !== "daily_talk";
     if (rew) rew.hidden = group !== "together";
+    if (tw) tw.hidden = group !== "together";
     if (sw) sw.hidden = group !== "swap";
     if (ru) ru.hidden = group !== "daily_talk";
+    var locWrap = $("#wmLocationWrap"), locRow = $("#wmLocRow");
+    if (locWrap) locWrap.hidden = group === "together";
+    if (locRow) locRow.classList.toggle("is-single", group === "together");
     updateFee();
+  }
+
+  function togetherPayMode(form) {
+    var r = document.querySelector('#writeForm input[name="payMode"]:checked');
+    return (r && r.value) || "points";
   }
 
   function updateFee() {
@@ -983,10 +1154,25 @@
     var cat = writeCat();
     var fee = feeFor(cat);
     var reward = 0;
+    var minInvalid = false;
     if (cat === "together") {
-      reward = parseInt(form.reward.value, 10);
-      if (!isFinite(reward) || reward < 0) reward = 0;
-      if (reward > 100000) reward = 100000;
+      var isFree = togetherPayMode(form) === "free";
+      var rwWrap = $("#wmRewardInputWrap"), freeHint = $("#wmFreeHint");
+      if (rwWrap) rwWrap.hidden = isFree;
+      if (freeHint) freeHint.hidden = !isFree;
+      $$(".write-pay-option", form).forEach(function (opt) {
+        var inp = opt.querySelector('input[name="payMode"]');
+        opt.classList.toggle("is-on", !!(inp && inp.checked));
+      });
+      if (isFree) {
+        reward = 0;
+      } else {
+        var rewardRaw = String(form.reward.value == null ? "" : form.reward.value).trim();
+        reward = parseInt(rewardRaw, 10);
+        if (rewardRaw === "" || !isFinite(reward) || reward < TOGETHER_MIN_POINTS) minInvalid = true;
+        if (!isFinite(reward) || reward < 0) reward = 0;
+        if (reward > 100000) reward = 100000;
+      }
     }
     var escrow = reward;
     var profile = A && A.getProfile ? A.getProfile() : null;
@@ -1008,13 +1194,15 @@
     var imgsBlocked = cat === "swap" && writeImages.length > 0 && !imagesReady();
     var short = after != null && after < 0;
     if (submit) {
-      submit.disabled = needAck || short || imgsBlocked;
+      submit.disabled = needAck || short || imgsBlocked || minInvalid;
       submit.title = needAck ? "교환은 당사자 간 책임임을 확인합니다.에 체크해 주세요."
         : (imgsBlocked ? "사진 저장소 오픈 준비 중이에요. 사진을 빼면 지금 바로 등록할 수 있어요."
-        : (short ? "포인트가 부족해요." : ""));
+        : (minInvalid ? TOGETHER_MIN_MSG
+        : (short ? "포인트가 부족해요." : "")));
     }
     if (needAck) showWriteMsg("교환·쉐어 글은 ‘교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.", false);
     else if (imgsBlocked) showWriteMsg("사진 저장소가 아직 연결되지 않았어요. 사진을 빼고 등록하거나 저장소 연결 후 다시 시도해 주세요.", true);
+    else if (minInvalid) showWriteMsg(TOGETHER_MIN_MSG, true);
     else if (short) showWriteMsg("포인트가 부족해요. 필요 " + fmtNum(fee + escrow) + "P · 보유 " + fmtNum(bal) + "P", true);
     else showWriteMsg("", false);
   }
@@ -1055,6 +1243,9 @@
     });
     if (form.reward) form.reward.addEventListener("input", updateFee);
     if (form.swapAck) form.swapAck.addEventListener("change", updateFee);
+    $$('#writeForm input[name="payMode"]', louOverlay).forEach(function (r) {
+      r.addEventListener("change", updateFee);
+    });
 
     var contactSel = $("#wmContactMethod");
     if (contactSel) contactSel.addEventListener("change", function () { syncContactMethodUI(); updateFee(); });
@@ -1083,7 +1274,8 @@
       var cat = writeCat();
       var title = (form.title.value || "").trim();
       var body = (form.body.value || "").trim();
-      var loc = (form.location.value || "").trim();
+      var loc = cat === "together" ? "" : (form.location.value || "").trim();
+      var togetherHeader = "";
       var method = (form.contactMethod && form.contactMethod.value) || "other";
       if (method === "chat" && !chatMethodAvailable()) method = defaultContactMethod();
       var mDef = CONTACT_METHODS[method] || CONTACT_METHODS.other;
@@ -1095,9 +1287,25 @@
       if (!mDef.noValue && (contactRaw.length < 2 || contactRaw.length > 120)) return showWriteMsg(mDef.label + " 연락처를 2~120자로 입력해 주세요.", true);
       if (loc.length > 40) return showWriteMsg("지역은 40자 이내로 입력해 주세요.", true);
       if (cat === "together") {
-        reward = parseInt(form.reward.value, 10);
-        if (!isFinite(reward) || reward < 0) return showWriteMsg("보상 포인트는 0P 이상으로 입력해 주세요.", true);
-        if (reward > 100000) return showWriteMsg("보상 포인트는 100,000P 이하로 입력해 주세요.", true);
+        var tRegion = (form.tRegion && form.tRegion.value || "").trim();
+        var tPlace = (form.tPlace && form.tPlace.value || "").trim();
+        var tDate = (form.tDate && form.tDate.value || "").trim();
+        var tTime = (form.tTime && form.tTime.value || "").trim();
+        var tRequest = (form.tRequest && form.tRequest.value || "").trim();
+        if (!tRegion) return showWriteMsg("지역을 선택해 주세요.", true);
+        if (tPlace.length > 80) return showWriteMsg("상세 장소는 80자 이내로 입력해 주세요.", true);
+        if (tRequest.length > 100) return showWriteMsg("요청 내용은 100자 이내로 입력해 주세요.", true);
+        var when = (tDate + (tTime ? " " + tTime : "")).trim();
+        togetherHeader = composeTogetherInfo({ region: tRegion, place: tPlace, when: when, request: tRequest });
+        loc = tRegion;
+        if (togetherPayMode(form) === "free") {
+          reward = 0;
+        } else {
+          var rewardRaw = String(form.reward.value == null ? "" : form.reward.value).trim();
+          reward = parseInt(rewardRaw, 10);
+          if (rewardRaw === "" || !isFinite(reward) || reward < TOGETHER_MIN_POINTS) return showWriteMsg(TOGETHER_MIN_MSG, true);
+          if (reward > 100000) return showWriteMsg("지급 포인트는 100,000P 이하로 입력해 주세요.", true);
+        }
       }
       if (cat === "swap" && !(form.swapAck && form.swapAck.checked)) {
         return showWriteMsg("교환·쉐어 글은 ‘교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.", true);
@@ -1105,7 +1313,7 @@
       if (cat === "swap" && writeImages.length > 0 && !imagesReady()) {
         return showWriteMsg("사진 저장소가 아직 연결되지 않았어요. 사진을 빼고 등록하거나 저장소 연결 후 다시 시도해 주세요.", true);
       }
-      var fullBody = body + CONTACT_MARK + contact;
+      var fullBody = (togetherHeader ? togetherHeader + "\n\n" : "") + body + CONTACT_MARK + contact;
       if (fullBody.length > 3000) return showWriteMsg("본문과 연락 방법을 합쳐 3,000자 이내로 입력해 주세요.", true);
       var fee = feeFor(cat);
       if (Number(profile.points || 0) < fee + reward) {
@@ -1226,6 +1434,22 @@
         });
         renderBoard();
       });
+    });
+
+    var filterRegion = $("#filterRegion");
+    if (filterRegion) filterRegion.addEventListener("change", function () {
+      state.region = filterRegion.value || "all";
+      renderBoard();
+    });
+    var filterSort = $("#filterSort");
+    if (filterSort) filterSort.addEventListener("change", function () {
+      state.sort = filterSort.value || "latest";
+      renderBoard();
+    });
+    var filterPointsOnly = $("#filterPointsOnly");
+    if (filterPointsOnly) filterPointsOnly.addEventListener("change", function () {
+      state.pointsOnly = !!filterPointsOnly.checked;
+      renderBoard();
     });
 
     var refreshBtn = $("#boardRefresh");

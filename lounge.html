@@ -35,14 +35,14 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="./style.css?v=20261223-names1">
-  <script src="./config.js?v=20261223-names1" defer></script>
-  <script src="./supabase-config.js?v=20261223-names1" defer></script>
+  <link rel="stylesheet" href="./style.css?v=20261223-together1">
+  <script src="./config.js?v=20261223-together1" defer></script>
+  <script src="./supabase-config.js?v=20261223-together1" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script src="./auth.js?v=20261223-names1" defer></script>
-  <script src="./chat.js?v=20261223-names1" defer></script>
-  <script src="./lounge.js?v=20261223-names1" defer></script>
-  <script src="./pwa.js?v=20261223-names1" defer></script>
+  <script src="./auth.js?v=20261223-together1" defer></script>
+  <script src="./chat.js?v=20261223-together1" defer></script>
+  <script src="./lounge.js?v=20261223-together1" defer></script>
+  <script src="./pwa.js?v=20261223-together1" defer></script>
   <!-- Google AdSense 사이트 소유권 확인 -->
   <meta name="google-adsense-account" content="ca-pub-3791715328614742">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3791715328614742" crossorigin="anonymous"></script>
@@ -193,6 +193,37 @@
           <button type="button" class="board-tab" role="tab" aria-selected="false" data-cat="together">동행·촬영</button>
           <button type="button" class="board-tab" role="tab" aria-selected="false" data-cat="swap">교환·쉐어</button>
           <button type="button" class="board-tab" role="tab" aria-selected="false" data-cat="daily_talk">라운지 톡</button>
+        </div>
+
+        <div class="board-filters" id="boardFilters" role="search" aria-label="게시판 필터">
+          <label class="board-filter">
+            <span class="board-filter-label">지역</span>
+            <select id="filterRegion" class="board-filter-select" aria-label="지역 필터">
+              <option value="all">전체 지역</option>
+              <option value="서울·성수">서울·성수</option>
+              <option value="서울·강남">서울·강남</option>
+              <option value="서울·홍대·연남">서울·홍대·연남</option>
+              <option value="서울·명동·을지로">서울·명동·을지로</option>
+              <option value="서울·기타">서울·기타</option>
+              <option value="인천·경기">인천·경기</option>
+              <option value="부산·영남">부산·영남</option>
+              <option value="대구·충청·호남·제주">대구·충청·호남·제주</option>
+              <option value="기타·온라인">기타·온라인</option>
+            </select>
+          </label>
+          <label class="board-filter">
+            <span class="board-filter-label">정렬</span>
+            <select id="filterSort" class="board-filter-select" aria-label="정렬">
+              <option value="latest">최신순</option>
+              <option value="soon">날짜 빠른순</option>
+              <option value="points">포인트 높은순</option>
+            </select>
+          </label>
+          <label class="board-toggle" for="filterPointsOnly">
+            <input type="checkbox" id="filterPointsOnly" class="board-toggle-input">
+            <span class="board-toggle-track" aria-hidden="true"><span class="board-toggle-thumb"></span></span>
+            <span class="board-toggle-text">포인트 지급만</span>
+          </label>
         </div>
 
         <div class="board-guide" id="boardGuide" role="note" hidden></div>

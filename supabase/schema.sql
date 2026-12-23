@@ -210,7 +210,9 @@ create table if not exists public.lounge_posts (
   report_count      integer not null default 0 check (report_count >= 0),
   bumped_at         timestamptz not null default now(),
   created_at        timestamptz not null default now(),
-  updated_at        timestamptz not null default now()
+  updated_at        timestamptz not null default now(),
+  -- 동행·촬영 보상: 무료 품앗이(0P) 또는 포인트 지급(최소 1,000P)만 허용 — 1~999P 차단
+  constraint lounge_posts_together_reward_rule check (category <> 'together' or reward_points = 0 or reward_points >= 1000)
 );
 create index if not exists lounge_posts_bumped_idx on public.lounge_posts (bumped_at desc);
 create index if not exists lounge_posts_status_idx on public.lounge_posts (status);
@@ -225,6 +227,17 @@ begin
     alter table public.lounge_posts
       add constraint lounge_posts_contact_method_check
       check (contact_method is null or contact_method in ('chat','instagram','openchat','email','other'));
+  end if;
+end $$;
+-- 기존 DB에도 동행·촬영 보상 규칙(0P 또는 1,000P 이상)을 안전하게 추가 — 새 행부터 검증(NOT VALID)
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'lounge_posts_together_reward_rule'
+  ) then
+    alter table public.lounge_posts
+      add constraint lounge_posts_together_reward_rule
+      check (category <> 'together' or reward_points = 0 or reward_points >= 1000) not valid;
   end if;
 end $$;
 
@@ -277,6 +290,11 @@ begin
 
   if new.category <> 'together' and coalesce(new.reward_points, 0) > 0 then
     raise exception 'lounge_reward_only_together';
+  end if;
+
+  -- 동행·촬영: 무료 품앗이(0P) 허용 · 포인트 지급은 최소 1,000P 이상만 (1~999P 차단)
+  if new.category = 'together' and coalesce(new.reward_points, 0) > 0 and coalesce(new.reward_points, 0) < 1000 then
+    raise exception 'lounge_together_min_reward';
   end if;
 
   update public.profiles
