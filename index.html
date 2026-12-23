@@ -39,10 +39,10 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="./style.css?v=20261223-roles1">
-  <script src="./config.js?v=20261223-roles1" defer></script>
-  <script src="./app.js?v=20261223-roles1" defer></script>
-  <script src="./pwa.js?v=20261223-roles1" defer></script>
+  <link rel="stylesheet" href="./style.css?v=20261223-global1">
+  <script src="./config.js?v=20261223-global1" defer></script>
+  <script src="./app.js?v=20261223-global1" defer></script>
+  <script src="./pwa.js?v=20261223-global1" defer></script>
   <!-- Google AdSense 사이트 소유권 확인 -->
   <meta name="google-adsense-account" content="ca-pub-3791715328614742">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3791715328614742" crossorigin="anonymous"></script>
@@ -118,15 +118,6 @@
   </div>
 
   <main class="container page-layout">
-    <!-- 글로벌 협업: 로그인·가입 후 이용하는 협업 플랫폼 바로가기 카드 (자동 수집 아님) -->
-    <section class="global-panel" id="globalPanel" aria-label="글로벌 협업 플랫폼 바로가기" hidden>
-      <div class="global-head">
-        <h2 class="global-title">로그인·가입이 필요한 협업 플랫폼 <span class="global-pill">로그인 필요 · 바로가기</span></h2>
-        <p class="global-desc">아래 카드는 자동으로 모아 오는 캠페인이 아니라, 로그인 후 모집 중 캠페인을 직접 확인하는 외부 플랫폼으로 연결되는 바로가기입니다.</p>
-      </div>
-      <div class="shortcut-grid" id="shortcutGrid"></div>
-    </section>
-
     <!-- 결과 -->
     <section class="results" id="results" aria-live="polite">
       <div class="toolbar">
@@ -170,6 +161,15 @@
         <p class="noscript">이 사이트는 협업 캠페인을 검색하기 위해 JavaScript를 사용합니다. 브라우저에서 JavaScript를 허용해 주세요.</p>
       </noscript>
     </section>
+
+    <!-- 글로벌 협업: 로그인·가입 후 확인하는 외부 협업 플랫폼 바로가기 (기본 접힘 · 캠페인 목록 맨 아래) -->
+    <details class="shortcut-fold" id="shortcutFold" hidden>
+      <summary class="shortcut-fold-head">
+        <span>로그인·가입이 필요한 협업 플랫폼 <strong id="shortcutCount">0</strong>곳</span>
+        <span class="shortcut-fold-hint">바로가기</span>
+      </summary>
+      <ul class="shortcut-list" id="shortcutList"></ul>
+    </details>
   </main>
 
   <footer class="site-footer" id="about">

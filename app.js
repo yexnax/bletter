@@ -321,29 +321,41 @@
       b.setAttribute("aria-selected", on ? "true" : "false");
       b.classList.toggle("is-active", on);
     });
-    var panel = $("#globalPanel");
-    if (panel) panel.hidden = state.scope !== "global";
+    // 글로벌 협업 탭 맨 아래의 접힌 바로가기 (기본 접힘)
+    var fold = $("#shortcutFold");
+    if (fold) {
+      fold.hidden = state.scope !== "global";
+      if (state.scope !== "global") fold.open = false;
+    }
   }
 
   function renderShortcuts() {
-    var grid = $("#shortcutGrid");
-    if (!grid) return;
-    grid.innerHTML = "";
-    (CFG.globalShortcuts || []).forEach(function (s) {
-      var a = document.createElement("a");
-      a.className = "shortcut-card";
-      a.href = s.url;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
+    var list = $("#shortcutList");
+    if (!list) return;
+    list.innerHTML = "";
+    var items = CFG.globalShortcuts || [];
+    var countEl = $("#shortcutCount");
+    if (countEl) countEl.textContent = String(items.length);
+    items.forEach(function (s) {
+      var li = document.createElement("li");
+      li.className = "shortcut-item";
       var rk = s.rewardKind || "";
-      a.innerHTML =
-        '<span class="sc-top"><span class="sc-channel">' + escapeHtml(s.channel || "") + "</span>" +
-        (rk ? '<span class="rk-tag ' + (REWARD_KIND_CLASS[rk] || "") + '">' + escapeHtml(rk) + "</span>" : "") + "</span>" +
-        '<strong class="sc-name">' + escapeHtml(s.name || "") + "</strong>" +
-        '<span class="sc-note">' + escapeHtml(s.note || "") + "</span>" +
-        '<span class="sc-elig">' + escapeHtml(s.eligibility || "") + "</span>" +
-        '<span class="sc-link">로그인 필요 · 바로가기 →</span>';
-      grid.appendChild(a);
+      var note = s.note || "";
+      var elig = s.eligibility || "";
+      li.innerHTML =
+        '<a class="shortcut-row" href="' + escapeAttr(s.url || "#") + '" target="_blank" rel="noopener noreferrer">' +
+          '<span class="shortcut-info">' +
+            '<span class="shortcut-line1">' +
+              '<strong class="shortcut-name">' + escapeHtml(s.name || "") + "</strong>" +
+              '<span class="sc-channel">' + escapeHtml(s.channel || "") + "</span>" +
+              (rk ? '<span class="rk-tag ' + (REWARD_KIND_CLASS[rk] || "") + '">' + escapeHtml(rk) + "</span>" : "") +
+            "</span>" +
+            (note ? '<span class="sc-note" title="' + escapeAttr(note) + '">' + escapeHtml(note) + "</span>" : "") +
+            (elig ? '<span class="sc-elig" title="' + escapeAttr(elig) + '">' + escapeHtml(elig) + "</span>" : "") +
+          "</span>" +
+          '<span class="shortcut-go" aria-hidden="true">→</span>' +
+        "</a>";
+      list.appendChild(li);
     });
   }
 
