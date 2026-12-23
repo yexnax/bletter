@@ -165,8 +165,8 @@ window.SITE_CONFIG = {
   //     google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0
   //     (pub- 뒷부분은 client의 "ca-"를 뺀 숫자, 서명 f08c47fec0942fa0은 Google 고정값)
   adsense: {
-    enabled: false,
-    client: "",
+    enabled: false, // 승인 전에는 반드시 false 유지 (빈 광고 박스 방지)
+    client: "ca-pub-3791715328614742",
     slots: {
       top: "",        // 결과 상단 가로 배너 (728x90 / 반응형)
       infeed: "",     // 카드 목록 사이 (반응형)

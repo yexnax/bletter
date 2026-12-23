@@ -915,6 +915,8 @@
   function ensureAdsense() {
     if (adsenseLoaded || !CFG.adsense || !CFG.adsense.enabled || !CFG.adsense.client) return;
     adsenseLoaded = true;
+    // 정적 HTML <head>에 이미 adsbygoogle.js(소유권 확인 스니펫)가 있으면 중복 주입하지 않는다
+    if (document.querySelector('script[src*="adsbygoogle.js"]')) return;
     var s = document.createElement("script");
     s.async = true;
     s.crossOrigin = "anonymous";
