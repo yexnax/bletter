@@ -42,10 +42,10 @@
       "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "브레터 소개서",
-      "short_name": "소개서",
-      "description": "브레터 소개와 협업·제휴 안내",
-      "url": "./about.html",
+      "name": "브레터 비즈니스",
+      "short_name": "비즈니스",
+      "description": "브랜드·광고주 전용 캠페인 등록 안내",
+      "url": "https://business.bletter.kr/",
       "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]

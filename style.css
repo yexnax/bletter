@@ -988,6 +988,38 @@ body.modal-open { overflow: hidden; }
 
 /* ───────────── 가이드 (guide.html) ───────────── */
 .guide-main { padding-bottom: 8px; }
+
+/* 브레터 한눈에 (guide 상단 간략 소개) */
+.guide-intro { padding: 58px 0 40px; border-bottom: 1px solid var(--line); }
+.guide-intro-title {
+  margin-top: 12px; font-size: clamp(26px, 3.4vw, 40px); font-weight: 800;
+  line-height: 1.22; letter-spacing: -.04em; color: var(--ink);
+}
+.guide-intro-lead { margin-top: 16px; max-width: 720px; font-size: 14.5px; line-height: 1.85; font-weight: 500; color: var(--ink-2); }
+.guide-intro-lead strong { color: var(--ink); font-weight: 700; }
+.guide-intro-stats { margin-top: 24px; }
+.guide-intro-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
+
+/* 크리에이터 실전 꿀팁 카드 */
+.guide-tip { margin-top: 36px; padding-top: 38px; }
+.guide-tip .guide-body { padding-top: 4px; }
+.guide-tip .guide-list { gap: 8px; }
+.guide-tip .guide-list li { font-size: 14px; line-height: 1.75; }
+.guide-disclaimer { margin: 34px 0 0; }
+.guide-business-link { margin: 26px 0 10px; text-align: right; }
+.guide-business-link a {
+  font-size: 12px; font-weight: 600; color: var(--muted);
+  border-bottom: 1px solid var(--line-strong); padding-bottom: 2px;
+  transition: color .14s, border-color .14s;
+}
+.guide-business-link a:hover { color: var(--ink); border-color: var(--ink); }
+@media (max-width: 720px) {
+  .guide-intro { padding: 34px 0 26px; }
+  .guide-intro-lead { font-size: 13.5px; }
+  .guide-tip { margin-top: 26px; padding-top: 30px; }
+  .guide-tip .guide-list li { font-size: 13px; }
+  .guide-business-link { text-align: left; }
+}
 .guide-hero { padding: 78px 0 40px; }
 .guide-hero-title {
   margin-top: 20px; font-size: clamp(32px, 5vw, 58px); font-weight: 800;

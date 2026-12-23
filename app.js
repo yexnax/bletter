@@ -22,7 +22,7 @@
     popularKeywords: [],
     adsense: { enabled: false, client: "", slots: { top: "", infeed: "", sidebar: "" } },
     sponsor: { enabled: false, label: "스폰서", title: "", text: "", link: "", image: "" },
-    houseCard: { enabled: false, badge: "PARTNER", eyebrow: "브랜드 광고·등록", title: "", body: "", cta: "", href: "about.html", insertAfter: 12, external: false, sponsored: false, image: "" }
+    houseCard: { enabled: false, badge: "PARTNER", eyebrow: "브랜드 광고·등록", title: "", body: "", cta: "", href: "https://business.bletter.kr/", insertAfter: 12, external: true, sponsored: false, image: "" }
   }, window.SITE_CONFIG || {});
 
   // 채널: data/campaigns.json의 원본 값(canonical)은 그대로 쓰고, 화면 표기만 직관적인 이름으로 매핑한다.
@@ -1238,7 +1238,7 @@
     aboutModal = $("#aboutModal");
     if (!aboutModal) return;
 
-    // 상단 '소개서'는 about.html로 바로 이동합니다. (모달은 과거 #about 링크 호환용으로만 유지)
+    // 소개서는 가이드(guide.html)로 통합되었습니다. (모달은 과거 #about 링크 호환용으로만 유지)
     $$("[data-open-about]").forEach(function (btn) {
       btn.addEventListener("click", function (e) {
         e.preventDefault();

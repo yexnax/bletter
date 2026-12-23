@@ -8,7 +8,7 @@ window.SITE_CONFIG = {
   headerTagline: "크리에이터 협업·콜라보 레터",
   description: "리뷰노트·링블·디너의여왕·아싸뷰·브랜더진·인포크딜 등 국내 크리에이터·인플루언서 협업·협찬 캠페인과 샤오홍슈·글로벌 협업 캠페인을 한 번에 검색하는 무료 레터",
   // ── 문의·광고 제휴 이메일 (단일 설정) ────────────────────────────
-  //   이 값 1곳만 바꾸면 브레터 소개서(about.html) · 가이드(guide.html) ·
+  //   이 값 1곳만 바꾸면 가이드(guide.html) ·
   //   개인정보처리방침(privacy.html) · 이용약관(terms.html) 의 모든 문의 주소가
   //   한 번에 교체됩니다. (app.js의 applyConfig와 아래 BletterContact.apply가 반영)
   //   ※ 도메인 메일(예: ad@bletter.kr)은 MX 레코드와 수신함을 먼저 만든 뒤에
@@ -66,10 +66,10 @@ window.SITE_CONFIG = {
     eyebrow: "브랜드 광고·등록",
     title: "이 자리에 브랜드 캠페인을 올려 보세요",
     body: "협업을 찾는 크리에이터에게 상단 추천 슬롯·직접 등록으로 바로 도달하세요.",
-    cta: "소개서 보기 →",
-    href: "about.html",
+    cta: "비즈니스 페이지 보기 →",
+    href: "https://business.bletter.kr/",
     insertAfter: 12,
-    external: false,   // true면 새 탭으로 열고 rel="noopener noreferrer" 적용 (외부 스폰서 링크용)
+    external: true,    // true면 새 탭으로 열고 rel="noopener noreferrer" 적용 (외부 스폰서 링크용)
     sponsored: false,  // 유료 스폰서 교체 시 true → rel에 sponsored 추가
     image: ""          // (선택) 유료 스폰서 로고·이미지 URL — 비우면 브랜드 워터마크 카드
   },
