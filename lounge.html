@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>라운지 — 협찬 동행·촬영 품앗이·물물교환·브레터 포인트 | 브레터 (Bletter)</title>
-  <meta name="description" content="브레터 라운지 — 협찬 동행·촬영 품앗이·물물교환·브레터 포인트(P)와 리워드샵을 준비 중입니다. 곧 열립니다.">
+  <title>라운지 — 오늘의 레터 열기 · 협찬 동행·촬영 품앗이·물물교환 | 브레터 (Bletter)</title>
+  <meta name="description" content="브레터 라운지 — 오늘의 레터를 열어 브레터 포인트(P)를 모으고, 협찬 동행·촬영 품앗이·협찬템 물물교환·일상 동행·자유 토크 글을 나누는 크리에이터 공간입니다.">
   <meta name="theme-color" content="#FFFFFF">
   <meta name="application-name" content="브레터">
   <meta name="robots" content="index,follow">
@@ -12,8 +12,8 @@
   <link rel="canonical" href="https://bletter.kr/lounge.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="브레터 (Bletter)">
-  <meta property="og:title" content="라운지 — 협찬 동행·촬영 품앗이·물물교환·브레터 포인트 | 브레터 (Bletter)">
-  <meta property="og:description" content="협찬 동행·촬영 품앗이·물물교환·브레터 포인트(P)와 리워드샵을 준비 중입니다. 곧 열립니다.">
+  <meta property="og:title" content="라운지 — 오늘의 레터 열기 · 협찬 동행·촬영 품앗이·물물교환 | 브레터 (Bletter)">
+  <meta property="og:description" content="매일 봉투를 열어 브레터 포인트(P)를 모으고, 협찬 동행·촬영 품앗이·협찬템 물물교환 글을 나누는 크리에이터 라운지.">
   <meta property="og:url" content="https://bletter.kr/lounge.html">
   <meta property="og:image" content="https://bletter.kr/icons/og-bletter.png">
   <meta property="og:image:width" content="1200">
@@ -21,8 +21,8 @@
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:alt" content="브레터 (Bletter) — 버터 옐로 봉투에 B가 새겨진 에스프레소 브라운 로고">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="라운지 — 협찬 동행·촬영 품앗이·물물교환·브레터 포인트 | 브레터 (Bletter)">
-  <meta name="twitter:description" content="협찬 동행·촬영 품앗이·물물교환·브레터 포인트(P)와 리워드샵을 준비 중입니다. 곧 열립니다.">
+  <meta name="twitter:title" content="라운지 — 오늘의 레터 열기 · 협찬 동행·촬영 품앗이·물물교환 | 브레터 (Bletter)">
+  <meta name="twitter:description" content="매일 봉투를 열어 브레터 포인트(P)를 모으고, 협찬 동행·촬영 품앗이·협찬템 물물교환 글을 나누는 크리에이터 라운지.">
   <meta name="twitter:image" content="https://bletter.kr/icons/og-bletter.png">
   <link rel="icon" type="image/svg+xml" href="./icons/bletter-icon.svg">
   <link rel="icon" type="image/png" sizes="16x16" href="./icons/favicon-16.png">
@@ -35,8 +35,12 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="./style.css?v=20261223-lounge2">
-  <script src="./pwa.js?v=20261223-lounge2" defer></script>
+  <link rel="stylesheet" href="./style.css?v=20261223-auth1">
+  <script src="./config.js?v=20261223-auth1" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script src="./auth.js?v=20261223-auth1" defer></script>
+  <script src="./lounge.js?v=20261223-auth1" defer></script>
+  <script src="./pwa.js?v=20261223-auth1" defer></script>
   <!-- Google AdSense 사이트 소유권 확인 -->
   <meta name="google-adsense-account" content="ca-pub-3791715328614742">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3791715328614742" crossorigin="anonymous"></script>
@@ -67,11 +71,12 @@
       <div class="container">
         <p class="about-kicker"><span class="about-kicker-mark" aria-hidden="true"></span>BLETTER LOUNGE — CREATOR EXCHANGE</p>
         <h1 class="lounge-hero-title" id="loungeHeroTitle">라운지</h1>
-        <p class="lounge-hero-sub">협찬 동행 · 촬영 품앗이 · 물물교환 · 브레터 포인트</p>
-        <p class="lounge-hero-lead">팝업·캠페인 동행 구하기와 촬영 품앗이, 협찬템 물물교환까지 — 크리에이터끼리 서로 손을 빌려 주는 공간입니다.</p>
-        <div class="lounge-status" role="status">
-          <span class="lounge-status-pill">곧 열립니다</span>
-          <p class="lounge-status-text">라운지는 지금 준비 중입니다. 이 페이지의 카드·포인트·리워드샵은 모두 <strong>화면 예시</strong>이며, 실제 게시글이나 잔액이 아닙니다.</p>
+        <p class="lounge-hero-sub">오늘의 레터 열기 · 협찬 동행 · 촬영 품앗이 · 물물교환 · 브레터 포인트</p>
+        <p class="lounge-hero-lead">매일 봉투 하나를 열어 브레터 포인트(P)를 모으고, 협찬 동행·촬영 품앗이부터 협찬템 물물교환까지 — 크리에이터끼리 서로 손을 빌려 주는 공간입니다.</p>
+        <div class="lounge-hero-actions">
+          <button type="button" class="btn-primary lounge-hero-btn" id="heroWriteBtn">글쓰기</button>
+          <a class="btn-ghost lounge-hero-btn" href="#today">오늘의 레터 열기</a>
+          <span class="lounge-hero-status" id="heroStatus">로그인하면 포인트가 쌓이고 글을 올릴 수 있어요.</span>
         </div>
       </div>
     </section>
@@ -81,278 +86,181 @@
       <div class="container">
         <ol class="guide-toc lounge-toc">
           <li class="guide-toc-item">
-            <a href="#together">
-              <span class="guide-toc-num">01 · TOGETHER</span>
-              <span class="guide-toc-title-text">협찬 동행 · 촬영 품앗이</span>
-              <span class="guide-toc-sub">동행 구하기 · 촬영 헬퍼</span>
+            <a href="#today">
+              <span class="guide-toc-num">01 · TODAY</span>
+              <span class="guide-toc-title-text">오늘의 레터 열기</span>
+              <span class="guide-toc-sub">하루 1회 봉투 · 7일 보너스</span>
             </a>
           </li>
           <li class="guide-toc-item">
-            <a href="#swap">
-              <span class="guide-toc-num">02 · SWAP</span>
-              <span class="guide-toc-title-text">협찬템 물물교환</span>
-              <span class="guide-toc-sub">양도·교환 가능 여부 확인 필수</span>
-            </a>
-          </li>
-          <li class="guide-toc-item">
-            <a href="#daily">
-              <span class="guide-toc-num">03 · DAILY &amp; TALK</span>
-              <span class="guide-toc-title-text">일상 동행 · 자유 토크</span>
-              <span class="guide-toc-sub">카페·스냅·전시 동행 · 자유 토크</span>
+            <a href="#board">
+              <span class="guide-toc-num">02 · BOARD</span>
+              <span class="guide-toc-title-text">라운지 게시판</span>
+              <span class="guide-toc-sub">동행·품앗이 · 물물교환 · 자유 토크</span>
             </a>
           </li>
           <li class="guide-toc-item">
             <a href="#points">
-              <span class="guide-toc-num">04 · POINTS</span>
+              <span class="guide-toc-num">03 · POINTS</span>
               <span class="guide-toc-title-text">브레터 포인트 (P)</span>
               <span class="guide-toc-sub">모으는 법 · 쓰는 법</span>
             </a>
           </li>
           <li class="guide-toc-item">
             <a href="#rewards">
-              <span class="guide-toc-num">05 · REWARD SHOP</span>
+              <span class="guide-toc-num">04 · REWARD SHOP</span>
               <span class="guide-toc-title-text">리워드샵</span>
-              <span class="guide-toc-sub">곧 열립니다 · 브랜드 입점 문의</span>
+              <span class="guide-toc-sub">준비 중 · 브랜드 입점 문의</span>
             </a>
           </li>
         </ol>
       </div>
     </nav>
 
-    <!-- ── 01. 협찬 동행 · 촬영 품앗이 ───────────────────────── -->
-    <section class="about-section lounge-section" id="together" aria-labelledby="loungeTogetherTitle">
+    <!-- ── 01. 오늘의 레터 열기 ─────────────────────────────── -->
+    <section class="about-section lounge-section" id="today" aria-labelledby="letterTitleSec">
       <div class="container">
         <div class="about-sec-head">
           <div>
-            <p class="about-eyebrow">01 · TOGETHER</p>
-            <h2 class="about-h2" id="loungeTogetherTitle">협찬 동행 · 촬영 품앗이</h2>
-            <p class="about-sec-lead">팝업·캠페인 동행 구하기, 영상 촬영·조명·짐 들어 줄 헬퍼를 <strong>브레터 포인트(P)</strong>로 구하는 공간입니다.</p>
+            <p class="about-eyebrow">01 · TODAY'S LETTER</p>
+            <h2 class="about-h2" id="letterTitleSec">오늘의 레터 열기</h2>
+            <p class="about-sec-lead">하루에 한 번, 봉투를 열면 <strong>100~500P</strong>가 들어와요. 7일 연속으로 열면 <strong>1,000P</strong> 보너스가 더해집니다.</p>
           </div>
-          <p class="lounge-tag">예시 카드 · 곧 열립니다</p>
+          <p class="lounge-tag">하루 1회 · 자정 기준</p>
         </div>
 
-        <ul class="lounge-cards">
-          <li class="lounge-card">
-            <span class="lounge-card-example">예시</span>
-            <p class="lounge-card-meta">동행 · 서울 성수</p>
-            <h3 class="lounge-card-title">성수 팝업 사진 찍어 주실 분</h3>
-            <p class="lounge-card-desc">이번 주 성수 팝업 협업 촬영 동행 1명 · 1시간 내외 · 함께 이동해 주실 분.</p>
-            <p class="lounge-card-foot"><span class="lounge-card-reward">50,000P</span><span class="lounge-card-tag">예시 금액</span></p>
-          </li>
-          <li class="lounge-card">
-            <span class="lounge-card-example">예시</span>
-            <p class="lounge-card-meta">촬영 · 서울 홍대</p>
-            <h3 class="lounge-card-title">팝업 영상 촬영 헬퍼 구해요</h3>
-            <p class="lounge-card-desc">릴스용 짧은 영상 촬영 · 조명 세팅을 도와주실 분 · 1시간 내외.</p>
-            <p class="lounge-card-foot"><span class="lounge-card-reward">40,000P</span><span class="lounge-card-tag">예시 금액</span></p>
-          </li>
-          <li class="lounge-card">
-            <span class="lounge-card-example">예시</span>
-            <p class="lounge-card-meta">장비 · 서울·재택</p>
-            <h3 class="lounge-card-title">촬영 조명·삼각대 빌려 주실 분</h3>
-            <p class="lounge-card-desc">당일 대여 기준 · 직접 픽업 가능하신 분 · 짐 들어 줄 헬퍼 환영.</p>
-            <p class="lounge-card-foot"><span class="lounge-card-reward">15,000P</span><span class="lounge-card-tag">예시 금액</span></p>
-          </li>
-        </ul>
-        <p class="lounge-note"><strong>예시 카드</strong> — 위 카드는 화면 구성을 위한 예시이며, 실제로 등록된 글이 아닙니다. 오픈 후에는 크리에이터가 직접 동행·촬영 헬퍼 글을 올리고 <strong>브레터 포인트(P)</strong>로 보상을 걸 수 있습니다.</p>
+        <div class="letter-card">
+          <button type="button" class="letter-envelope" id="letterEnvelope" aria-label="오늘의 레터 봉투 열기">
+            <svg viewBox="0 0 260 180" width="100%" height="100%" role="img" aria-hidden="true" focusable="false">
+              <rect x="10" y="30" width="240" height="140" rx="12" fill="#FFFDF5" stroke="#18181B" stroke-width="2"/>
+              <path d="M12 38 L130 118 L248 38" fill="none" stroke="#18181B" stroke-width="2" stroke-linejoin="round"/>
+              <path d="M14 167 L92 108 M246 167 L168 108" fill="none" stroke="#D4D4D8" stroke-width="1.5"/>
+              <circle cx="130" cy="118" r="22" fill="#FFE875" stroke="#18181B" stroke-width="2"/>
+              <text x="130" y="125" text-anchor="middle" font-family="'Space Grotesk', Pretendard, sans-serif" font-size="21" font-weight="700" fill="#18181B">B</text>
+            </svg>
+            <span class="letter-envelope-label" id="letterEnvelopeLabel">오늘의 레터를 열어 보세요</span>
+          </button>
+
+          <div class="letter-info">
+            <p class="letter-date" id="letterDate"></p>
+            <h3 class="letter-heading" id="letterHeading">오늘의 레터가 도착했어요</h3>
+            <p class="letter-desc" id="letterDesc">로그인하면 하루 한 번, 100~500P가 들어와요.</p>
+            <p class="letter-result" id="letterResult" role="status" aria-live="polite"></p>
+
+            <div class="letter-streak-wrap">
+              <div class="letter-streak-head">
+                <span class="letter-streak-title">7일 연속 출석 보드</span>
+                <span class="letter-streak-label" id="letterStreakLabel">로그인하면 연속 출석이 쌓여요</span>
+              </div>
+              <ol class="letter-streak" id="letterStreak" aria-label="7일 연속 출석 보드">
+                <li><span>1</span></li>
+                <li><span>2</span></li>
+                <li><span>3</span></li>
+                <li><span>4</span></li>
+                <li><span>5</span></li>
+                <li><span>6</span></li>
+                <li class="is-bonus"><span>7</span></li>
+              </ol>
+              <p class="letter-streak-legend">7일을 채우면 <strong>+1,000P</strong> 보너스 · 한국 시간 자정 기준</p>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- ── 02. 협찬템 물물교환 ──────────────────────────────── -->
-    <section class="about-section lounge-section" id="swap" aria-labelledby="loungeSwapTitle">
+    <!-- ── 02. 라운지 게시판 ────────────────────────────────── -->
+    <section class="about-section lounge-section" id="board" aria-labelledby="boardTitleSec">
       <div class="container">
         <div class="about-sec-head">
           <div>
-            <p class="about-eyebrow">02 · SWAP</p>
-            <h2 class="about-h2" id="loungeSwapTitle">협찬템 물물교환</h2>
-            <p class="about-sec-lead">판매가 금지된 협찬 제품을 크리에이터끼리 서로 바꿔 쓰는 공간입니다.</p>
+            <p class="about-eyebrow">02 · LOUNGE BOARD</p>
+            <h2 class="about-h2" id="boardTitleSec">라운지 게시판</h2>
+            <p class="about-sec-lead">협찬 동행·촬영 품앗이, 협찬템 물물교환, 일상 동행과 자유 토크를 크리에이터끼리 나눠요. 글 목록은 누구나 볼 수 있고, 글쓰기는 로그인 후에 할 수 있어요.</p>
           </div>
-          <p class="lounge-tag">예시 카드 · 곧 열립니다</p>
+          <button type="button" class="btn-primary board-write-btn" id="boardWriteBtn">글쓰기</button>
         </div>
 
-        <div class="lounge-safety" role="note" aria-labelledby="loungeSafetyTitle">
-          <h3 class="lounge-safety-title" id="loungeSafetyTitle">등록 전 꼭 확인해 주세요</h3>
-          <ul class="lounge-safety-list">
-            <li>계약상 <strong>재판매·양도 금지</strong>가 걸린 제품은 물물교환도 문제가 될 수 있습니다.</li>
-            <li>글을 등록할 때 <strong>양도·교환 가능 여부 확인</strong>(유지 기간 종료 후 등) 체크가 필수입니다.</li>
-            <li>교환은 <strong>당사자 간 책임</strong>이며, 브레터는 연결만 제공합니다.</li>
-          </ul>
-          <p class="lounge-safety-check">
-            <span class="lounge-check-box" aria-hidden="true">✓</span>
-            <span>등록 시 체크 항목 예시 — 양도·교환 가능 여부 확인 (유지 기간 종료 후 등)</span>
-          </p>
+        <div class="board-tabs" role="tablist" aria-label="게시판 분류">
+          <button type="button" class="board-tab is-active" role="tab" aria-selected="true" data-cat="all">전체</button>
+          <button type="button" class="board-tab" role="tab" aria-selected="false" data-cat="together">협찬 동행·촬영 품앗이</button>
+          <button type="button" class="board-tab" role="tab" aria-selected="false" data-cat="swap">협찬템 물물교환</button>
+          <button type="button" class="board-tab" role="tab" aria-selected="false" data-cat="daily_talk">일상 동행·자유 토크</button>
         </div>
 
-        <ul class="lounge-cards">
-          <li class="lounge-card">
-            <span class="lounge-card-example">예시</span>
-            <p class="lounge-card-meta">교환 · 뷰티</p>
-            <h3 class="lounge-card-title">협찬 받은 무선 이어폰 (미개봉)</h3>
-            <p class="lounge-card-desc">유지 기간이 끝나 교환 가능한 미개봉 제품입니다. 원하는 제품은 메시지로 이야기해요.</p>
-            <p class="lounge-card-foot"><span class="lounge-card-reward">1:1 교환</span><span class="lounge-card-tag">예시 카드</span></p>
-          </li>
-          <li class="lounge-card">
-            <span class="lounge-card-example">예시</span>
-            <p class="lounge-card-meta">교환 · 패션</p>
-            <h3 class="lounge-card-title">협찬 받은 미니 크로스백 (미사용)</h3>
-            <p class="lounge-card-desc">택 제거 전 미사용 · 유지 기간 종료 후 양도 가능 여부를 확인한 제품입니다.</p>
-            <p class="lounge-card-foot"><span class="lounge-card-reward">1:1 교환</span><span class="lounge-card-tag">예시 카드</span></p>
-          </li>
-          <li class="lounge-card">
-            <span class="lounge-card-example">예시</span>
-            <p class="lounge-card-meta">교환 · 리빙</p>
-            <h3 class="lounge-card-title">협찬 받은 캔들 세트 (미개봉)</h3>
-            <p class="lounge-card-desc">구성품 그대로 미개봉 · 유지 기간 종료 후 교환 가능 확인 완료.</p>
-            <p class="lounge-card-foot"><span class="lounge-card-reward">1:1 교환</span><span class="lounge-card-tag">예시 카드</span></p>
-          </li>
-        </ul>
-        <p class="lounge-note"><strong>예시 카드</strong> — 위 카드는 화면 예시이며 실제 등록된 글이 아닙니다. 재판매·양도가 금지된 제품은 유지 기간이 끝난 뒤에도 계약 조건을 먼저 확인해 주세요.</p>
+        <div class="board-guide" id="boardGuide" role="note" hidden></div>
+
+        <div class="board-meta">
+          <p class="board-count" id="boardCount"></p>
+          <button type="button" class="board-refresh" id="boardRefresh">새로고침</button>
+        </div>
+
+        <ul class="board-list" id="boardList" aria-live="polite"></ul>
+
+        <div class="board-empty" id="boardEmpty" hidden>
+          <span class="board-empty-mark" aria-hidden="true">B</span>
+          <p class="board-empty-title" id="boardEmptyTitle">아직 등록된 글이 없어요. 첫 번째 글을 남겨 보세요!</p>
+          <p class="board-empty-desc" id="boardEmptyDesc">로그인 후 글쓰기 버튼을 눌러 글을 올려 보세요.</p>
+          <button type="button" class="btn-primary" id="boardEmptyWriteBtn">글쓰기</button>
+        </div>
       </div>
     </section>
 
-    <!-- ── 03. 일상 동행 · 자유 토크 ────────────────────────── -->
-    <section class="about-section lounge-section" id="daily" aria-labelledby="loungeDailyTitle">
-      <div class="container">
-        <div class="about-sec-head">
-          <div>
-            <p class="about-eyebrow">03 · DAILY &amp; TALK</p>
-            <h2 class="about-h2" id="loungeDailyTitle">일상 동행 · 자유 토크 <span class="lounge-soon">예정</span></h2>
-            <p class="about-sec-lead">협찬 밖에서도 — 카페·스냅·전시 사진 찍으러 갈 동행을 구하거나, 협업 이야기를 자유롭게 나누는 공간입니다.</p>
-          </div>
-          <p class="lounge-tag">예시 카드 · 곧 열립니다</p>
-        </div>
-
-        <ul class="lounge-cards">
-          <li class="lounge-card">
-            <span class="lounge-card-example">예시</span>
-            <p class="lounge-card-meta">일상 동행 · 서울 성수</p>
-            <h3 class="lounge-card-title">주말 성수 카페·스냅 찍으러 갈 동행</h3>
-            <p class="lounge-card-desc">서로 사진 찍어 주기 · 카페 한 곳, 팝업 한 곳 도는 가벼운 일정.</p>
-            <p class="lounge-card-foot"><span class="lounge-card-reward">가벼운 동행</span><span class="lounge-card-tag">예시 카드</span></p>
-          </li>
-          <li class="lounge-card">
-            <span class="lounge-card-example">예시</span>
-            <p class="lounge-card-meta">일상 동행 · 서울 종로</p>
-            <h3 class="lounge-card-title">전시 보러 갈 동행 구해요</h3>
-            <p class="lounge-card-desc">평일 오후 전시 관람 · 사진 몇 장 남기고 근처에서 커피.</p>
-            <p class="lounge-card-foot"><span class="lounge-card-reward">가벼운 동행</span><span class="lounge-card-tag">예시 카드</span></p>
-          </li>
-          <li class="lounge-card">
-            <span class="lounge-card-example">예시</span>
-            <p class="lounge-card-meta">자유 토크</p>
-            <h3 class="lounge-card-title">첫 협찬, 어디서 시작하셨어요?</h3>
-            <p class="lounge-card-desc">처음 협업을 시작할 때의 팁과 시행착오를 자유롭게 나누는 글.</p>
-            <p class="lounge-card-foot"><span class="lounge-card-reward">자유 토크</span><span class="lounge-card-tag">예시 카드</span></p>
-          </li>
-        </ul>
-
-        <div class="lounge-safety lounge-rule" role="note" aria-label="일상 동행·자유 토크 운영 원칙">
-          <ul class="lounge-safety-list">
-            <li><strong>단순 맞팔·자기홍보 금지</strong> — 글을 올리면 <strong>소량의 브레터 포인트(P)가 차감</strong>됩니다.</li>
-            <li><strong>신고가 누적된 글은 숨김 처리</strong>됩니다.</li>
-          </ul>
-        </div>
-        <p class="lounge-note"><strong>예시 카드</strong> — 위 카드는 화면 구성 예시이며 실제 등록된 글이 아닙니다. 일상 동행·자유 토크는 라운지 오픈과 함께 열릴 예정입니다.</p>
-      </div>
-    </section>
-
-    <!-- ── 04. 브레터 포인트 (P) ─────────────────────────────── -->
+    <!-- ── 03. 브레터 포인트 (P) ─────────────────────────────── -->
     <section class="about-section lounge-section" id="points" aria-labelledby="loungePointsTitle">
       <div class="container">
         <div class="about-sec-head">
           <div>
-            <p class="about-eyebrow">04 · POINTS</p>
+            <p class="about-eyebrow">03 · POINTS</p>
             <h2 class="about-h2" id="loungePointsTitle">브레터 포인트 (P)</h2>
             <p class="about-sec-lead">브레터 안에서만 통용되는 <strong>폐쇄형 포인트</strong>입니다. 출금·현금 환전은 없으며, 아래 모으는 법과 쓰는 법으로만 오갑니다.</p>
           </div>
-          <p class="lounge-tag">폐쇄형 포인트 · 출금 없음</p>
+          <button type="button" class="lounge-tag lounge-tag-btn" id="openLedgerBtn">내 포인트 내역 보기</button>
         </div>
 
         <div class="lounge-point-grid">
           <div class="lounge-point-col">
             <h3 class="lounge-point-title">모으는 법</h3>
             <ul class="lounge-point-list">
-              <li><strong>출석·활동</strong><span>브레터에서 캠페인을 확인하고 꾸준히 함께하면 쌓입니다.</span></li>
-              <li><strong>친구 초대</strong><span>크리에이터 친구가 브레터에 처음 오면 함께 받습니다.</span></li>
-              <li><strong>마감·과장광고 캠페인 제보</strong><span>마감됐거나 과장된 캠페인을 알려 주시면 포인트로 보답합니다.</span></li>
-              <li><strong>촬영·동행 품앗이</strong><span>다른 크리에이터의 동행·촬영을 도와주면 받습니다.</span></li>
-              <li><strong>협업 팁 공유</strong><span>실제 협업에서 얻은 팁과 후기를 나눠 주시면 쌓입니다.</span></li>
+              <li><strong>오늘의 레터 열기</strong><span>하루 한 번 봉투를 열면 100~500P가 들어와요. 7일 연속으로 열면 +1,000P 보너스.</span></li>
+              <li><strong>가입 웰컴</strong><span>처음 가입하면 <b data-rule="signup_bonus"></b>가 바로 들어와요.</span></li>
+              <li><strong>친구 초대</strong><span>초대 코드로 친구가 가입하면 초대한 사람과 받은 사람 모두 <b data-rule="referral_bonus_invitee"></b>씩 받아요.</span></li>
+              <li><strong>촬영·동행 품앗이</strong><span>다른 크리에이터의 동행·촬영을 도와주면 보상 포인트를 받아요.</span></li>
+              <li><strong>마감·과장 광고 캠페인 제보</strong><span>운영자가 확인하면 포인트로 보답해요.</span></li>
             </ul>
           </div>
           <div class="lounge-point-col">
             <h3 class="lounge-point-title">쓰는 법</h3>
             <ul class="lounge-point-list">
-              <li><strong>동행·촬영 헬퍼 보상 걸기</strong><span>예: 50,000P (예시 금액)처럼 원하는 보상을 걸어요.</span></li>
-              <li><strong>교환 글 작성 · 상단 끌어올리기</strong><span>물물교환 글을 올리고 원할 때 다시 위로 올립니다.</span></li>
-              <li><strong>인기 캠페인 선공개</strong><span>먼저 보고 싶은 인기 캠페인을 포인트로 먼저 열어 봅니다.</span></li>
-              <li><strong>리워드샵</strong><span>모은 포인트로 브랜드 협찬 제품·쿠폰·기프티콘·문화상품권 등으로 바꿔요. (곧 열립니다)</span></li>
+              <li><strong>동행·촬영 헬퍼 보상 걸기</strong><span>글을 올릴 때 보상 포인트를 에스크로로 잠가요. 글 작성 수수료 <b data-rule="fee_post_together"></b>.</span></li>
+              <li><strong>협찬템 물물교환 글 작성</strong><span>글 한 편당 <b data-rule="fee_post_swap"></b>.</span></li>
+              <li><strong>일상 동행·자유 토크 글 작성</strong><span>글 한 편당 <b data-rule="fee_post_daily"></b>.</span></li>
+              <li><strong>글 끌어올리기</strong><span><b data-rule="fee_bump"></b>로 내 글을 위로 다시 올려요.</span></li>
+              <li><strong>리워드샵</strong><span>모은 포인트로 브랜드 협찬 제품·쿠폰 등으로 바꿔요. (준비 중)</span></li>
             </ul>
           </div>
         </div>
-        <p class="lounge-note">브레터 포인트(P)는 <strong>출금·현금 환전되지 않는</strong> 브레터 내부 전용 포인트입니다. 위에 적힌 50,000P 등 금액은 모두 예시이며, 적립·사용 기준은 오픈 시 안내됩니다.</p>
+        <p class="lounge-note">브레터 포인트(P)는 <strong>출금·현금 환전되지 않는</strong> 브레터 내부 전용 포인트입니다. 적립·사용 수치는 운영 상황에 따라 달라질 수 있어요.</p>
       </div>
     </section>
 
-    <!-- ── 05. 리워드샵 예고 ─────────────────────────────────── -->
+    <!-- ── 04. 리워드샵 ─────────────────────────────────────── -->
     <section class="about-section lounge-section" id="rewards" aria-labelledby="loungeRewardsTitle">
       <div class="container">
         <div class="about-sec-head">
           <div>
-            <p class="about-eyebrow">05 · REWARD SHOP</p>
-            <h2 class="about-h2" id="loungeRewardsTitle">리워드샵 <span class="lounge-soon">곧 열립니다</span></h2>
-            <p class="about-sec-lead">모은 포인트로 브랜드 협찬 제품·할인쿠폰·기프티콘·문화상품권 등 플랫폼 혜택으로 바꿀 수 있는 리워드샵이 곧 열립니다.</p>
+            <p class="about-eyebrow">04 · REWARD SHOP</p>
+            <h2 class="about-h2" id="loungeRewardsTitle">리워드샵 <span class="lounge-soon">준비 중</span></h2>
+            <p class="about-sec-lead">모은 브레터 포인트(P)로 브랜드 협찬 제품·할인쿠폰·기프티콘 등으로 바꿀 수 있도록 입점 브랜드를 준비하고 있어요.</p>
           </div>
-          <p class="lounge-tag">예시 · 비율 미확정</p>
+          <p class="lounge-tag">준비 중 · 브랜드 입점 문의</p>
         </div>
 
-        <ul class="lounge-cards">
-          <li class="lounge-card">
-            <span class="lounge-card-example">예시</span>
-            <p class="lounge-card-meta">문화상품권</p>
-            <h3 class="lounge-card-title">문화상품권 3,000원</h3>
-            <p class="lounge-card-desc">모은 포인트로 바꿔 볼 수 있는 혜택 예시입니다. 실제 교환 비율은 오픈 시 확정됩니다.</p>
-            <p class="lounge-card-foot"><span class="lounge-card-reward">50,000P</span><span class="lounge-card-tag">예시 · 비율 미확정</span></p>
-          </li>
-          <li class="lounge-card">
-            <span class="lounge-card-example">예시</span>
-            <p class="lounge-card-meta">브랜드 쿠폰</p>
-            <h3 class="lounge-card-title">브랜드 할인쿠폰</h3>
-            <p class="lounge-card-desc">입점 브랜드의 할인쿠폰으로 바꿔 쓰는 혜택 예시입니다.</p>
-            <p class="lounge-card-foot"><span class="lounge-card-reward">20,000P</span><span class="lounge-card-tag">예시 · 비율 미확정</span></p>
-          </li>
-          <li class="lounge-card">
-            <span class="lounge-card-example">예시</span>
-            <p class="lounge-card-meta">협찬 제품</p>
-            <h3 class="lounge-card-title">브랜드 협찬 제품 응모권</h3>
-            <p class="lounge-card-desc">입점 브랜드가 내놓은 협찬 제품에 응모할 수 있는 혜택 예시입니다.</p>
-            <p class="lounge-card-foot"><span class="lounge-card-reward">30,000P</span><span class="lounge-card-tag">예시 · 비율 미확정</span></p>
-          </li>
-        </ul>
-        <p class="lounge-note"><strong>예시</strong> — 위 품목과 포인트는 모두 예시이며, 실제 교환 비율·품목은 오픈 시 확정됩니다. 브레터 포인트(P)는 출금·현금 환전되지 않습니다.</p>
-
-        <div class="lounge-partner">
-          <p class="lounge-partner-text">리워드샵에 브랜드·제품을 입점하고 싶으신가요? 입점·제휴 문의를 받고 있습니다.</p>
+        <div class="lounge-reward-box">
+          <div>
+            <h3 class="lounge-reward-title">리워드샵 · 브랜드 입점 문의</h3>
+            <p class="lounge-reward-text">리워드샵에 브랜드·제품을 입점하고 싶으시면 문의를 남겨 주세요. 입점이 열리면 이 곳에서 바로 안내드려요.</p>
+          </div>
           <a class="lounge-partner-link" href="mailto:ye@yexna.kr?subject=%5B%EB%B8%8C%EB%A0%88%ED%84%B0%5D%20%EB%A6%AC%EC%9B%8C%EB%93%9C%EC%83%B5%20%EC%9E%85%EC%A0%90%C2%B7%EC%A0%9C%ED%9C%B4%20%EB%AC%B8%EC%9D%98" data-mailto-subject="[브레터] 리워드샵 입점·제휴 문의">리워드샵 입점·제휴 문의 <span aria-hidden="true">→</span></a>
-        </div>
-      </div>
-    </section>
-
-    <!-- ── 오픈 알림 사전 신청 ───────────────────────────────── -->
-    <section class="about-section about-contact lounge-contact" id="notify" aria-labelledby="loungeNotifyTitle">
-      <div class="container">
-        <div class="about-contact-box">
-          <p class="about-contact-eyebrow">COMING SOON</p>
-          <h2 class="about-contact-title" id="loungeNotifyTitle">라운지, 곧 열립니다.<br>오픈 알림을 신청해 두세요.</h2>
-          <p class="about-contact-lead">협찬 동행·촬영 품앗이·물물교환·브레터 포인트와 리워드샵이 열리면 이메일로 가장 먼저 알려 드립니다. 아래 버튼을 누르면 메일 제목이 자동으로 채워집니다.</p>
-          <div class="about-contact-actions">
-            <a class="about-btn about-btn-butter" href="mailto:ye@yexna.kr?subject=%5B%EB%B8%8C%EB%A0%88%ED%84%B0%5D%20%EB%9D%BC%EC%9A%B4%EC%A7%80%20%EC%98%A4%ED%94%88%20%EC%95%8C%EB%A6%BC%20%EC%8B%A0%EC%B2%AD" data-contact-link data-mailto-subject="[브레터] 라운지 오픈 알림 신청">오픈 알림 사전 신청</a>
-            <button type="button" class="about-copy-btn" id="loungeCopyEmail" data-copy-email="ye@yexna.kr">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-              <span class="js-copy-label">주소 복사</span>
-            </button>
-          </div>
-          <p class="about-contact-mail"><a href="mailto:ye@yexna.kr" data-contact-email>ye@yexna.kr</a></p>
-          <p class="about-copy-status" id="loungeCopyStatus" role="status" aria-live="polite"></p>
         </div>
       </div>
     </section>
@@ -371,63 +279,5 @@
       </nav>
     </div>
   </footer>
-
-  <script src="./config.js?v=20261223-lounge2"></script>
-  <script>
-    (function () {
-      "use strict";
-      var cfg = window.SITE_CONFIG || {};
-
-      // 문의 이메일 일괄 반영 (config.js의 contactEmail 한 곳만 바꾸면 전부 교체)
-      if (window.BletterContact) window.BletterContact.apply();
-
-      // 주소 복사 버튼
-      var copyBtn = document.getElementById("loungeCopyEmail");
-      var copyStatus = document.getElementById("loungeCopyStatus");
-      function legacyCopy(text) {
-        var ta = document.createElement("textarea");
-        ta.value = text;
-        ta.setAttribute("readonly", "");
-        ta.style.position = "fixed"; ta.style.top = "0"; ta.style.left = "-9999px";
-        document.body.appendChild(ta); ta.focus(); ta.select();
-        var ok = false;
-        try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
-        document.body.removeChild(ta);
-        return ok;
-      }
-      function copyText(text) {
-        if (navigator.clipboard && window.isSecureContext) {
-          return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return legacyCopy(text); });
-        }
-        return Promise.resolve(legacyCopy(text));
-      }
-      if (copyBtn) {
-        var labelEl = copyBtn.querySelector(".js-copy-label") || copyBtn;
-        var originalLabel = labelEl.textContent;
-        var timer = null;
-        copyBtn.addEventListener("click", function () {
-          var target = cfg.contactEmail || copyBtn.getAttribute("data-copy-email") || "";
-          if (!target) return;
-          copyText(target).then(function (ok) {
-            if (timer) clearTimeout(timer);
-            if (ok) {
-              labelEl.textContent = "복사됨!";
-              copyBtn.classList.add("is-copied");
-              if (copyStatus) copyStatus.textContent = target + " 주소가 클립보드에 복사되었습니다.";
-            } else {
-              labelEl.textContent = originalLabel;
-              copyBtn.classList.remove("is-copied");
-              if (copyStatus) copyStatus.textContent = "자동 복사가 되지 않았어요. " + target + " 를 직접 선택해 복사해 주세요.";
-            }
-            timer = setTimeout(function () {
-              labelEl.textContent = originalLabel;
-              copyBtn.classList.remove("is-copied");
-              if (copyStatus) copyStatus.textContent = "";
-            }, 2200);
-          });
-        });
-      }
-    })();
-  </script>
 </body>
 </html>

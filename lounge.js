@@ -1,0 +1,984 @@
+/* =========================================================
+   브레터 라운지 (lounge.html) — 실제 게시판 · 오늘의 레터 열기 · 포인트
+   - Supabase: lounge_posts / public_profiles / point_rules / RPC
+     · daily_checkin()            — 오늘의 레터 열기 (하루 1회)
+     · report_lounge_post(id, reason) — 신고
+     · bump_lounge_post(id)       — 글 끌어올리기 (100P)
+   - 글쓰기 INSERT 는 DB 트리거가 수수료·보상 에스크로를 자동 차감합니다.
+   - 가짜 예시 글 없음: 글이 없으면 깔끔한 빈 상태를 보여 줍니다.
+   ========================================================= */
+(function () {
+  "use strict";
+
+  var cfg = window.SITE_CONFIG || {};
+  var A = window.BletterAuth || null;
+  var sb = A && A.client ? A.client : null;
+
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
+    });
+  }
+  function fmtNum(n) {
+    var v = Number(n || 0);
+    if (!isFinite(v)) v = 0;
+    return v.toLocaleString("ko-KR");
+  }
+  function pushErr(e) {
+    var msg = e && e.message ? e.message : String(e || "");
+    if (msg && window.__APP_ERRORS__) window.__APP_ERRORS__.push(msg);
+  }
+  function toast(msg) {
+    if (A && A.toast) A.toast(msg);
+  }
+
+  var CAT = {
+    together: { label: "협찬 동행·촬영 품앗이", short: "동행·품앗이" },
+    swap: { label: "협찬템 물물교환", short: "물물교환" },
+    daily: { label: "일상 동행", short: "일상 동행" },
+    talk: { label: "자유 토크", short: "자유 토크" }
+  };
+
+  var rules = {
+    signup_bonus: 1000,
+    referral_bonus_invitee: 1000,
+    daily_min: 100,
+    daily_max: 500,
+    streak_bonus_every: 7,
+    streak_bonus: 1000,
+    fee_post_together: 0,
+    fee_post_swap: 200,
+    fee_post_daily: 300,
+    fee_post_talk: 300,
+    fee_bump: 100,
+    report_hide_threshold: 3
+  };
+
+  var state = {
+    tab: "all",
+    posts: [],
+    authors: {},
+    loaded: false,
+    loading: false,
+    error: null
+  };
+
+  var CONTACT_MARK = "\n\n[연락 방법] ";
+
+  /* ------------------------------------------------------------ date utils */
+  function kstTodayStr() {
+    return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+  }
+  function kstDaysAgoStr(n) {
+    return new Date(Date.now() - n * 86400000).toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+  }
+  function kstDateLabel() {
+    try {
+      return new Intl.DateTimeFormat("ko-KR", {
+        timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric", weekday: "long"
+      }).format(new Date());
+    } catch (e) { return ""; }
+  }
+  function timeAgo(iso) {
+    var t = new Date(iso).getTime();
+    if (!isFinite(t)) return "";
+    var diff = Date.now() - t;
+    if (diff < 60000) return "방금 전";
+    if (diff < 3600000) return Math.floor(diff / 60000) + "분 전";
+    if (diff < 86400000) return Math.floor(diff / 3600000) + "시간 전";
+    if (diff < 86400000 * 7) return Math.floor(diff / 86400000) + "일 전";
+    try {
+      return new Date(iso).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
+    } catch (e) { return ""; }
+  }
+  function fmtFull(iso) {
+    try {
+      return new Date(iso).toLocaleString("ko-KR", {
+        timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false
+      });
+    } catch (e) { return ""; }
+  }
+
+  function splitContact(body) {
+    var text = String(body || "");
+    var idx = text.lastIndexOf(CONTACT_MARK);
+    if (idx === -1) return { body: text, contact: "" };
+    return { body: text.slice(0, idx), contact: text.slice(idx + CONTACT_MARK.length).trim() };
+  }
+
+  function mapDbError(err) {
+    var m = String((err && (err.message || err.error_description)) || err || "");
+    var code = String((err && err.code) || "");
+    if (/insufficient_points/i.test(m)) return "포인트가 부족해요.";
+    if (/not_authenticated/i.test(m) || code === "PGRST301" || /jwt/i.test(m)) return "로그인이 만료됐어요. 다시 로그인해 주세요.";
+    if (/lounge_swap_requires_ack/i.test(m)) return "물물교환 글은 양도·교환 가능 여부 확인에 체크해야 등록할 수 있어요.";
+    if (/lounge_reward_only_together/i.test(m)) return "보상 포인트는 협찬 동행·촬영 품앗이 글에만 걸 수 있어요.";
+    if (/cannot_report_own_post/i.test(m)) return "내 글은 신고할 수 없어요.";
+    if (/already_reported/i.test(m)) return "이미 신고한 글이에요.";
+    if (/post_not_found/i.test(m)) return "글을 찾을 수 없어요. 새로고침해 주세요.";
+    if (/not_author/i.test(m)) return "작성자만 할 수 있어요.";
+    if (/post_not_open/i.test(m)) return "이미 마감된 글이에요.";
+    if (/reason_required/i.test(m)) return "신고 사유를 2자 이상 적어 주세요.";
+    if (/violates check constraint/i.test(m) || code === "23514") return "입력 내용을 다시 확인해 주세요.";
+    if (/row-level security/i.test(m) || code === "42501") return "권한이 없어요. 다시 로그인해 주세요.";
+    if (/failed to fetch|networkerror/i.test(m)) return "인터넷 연결을 확인하고 다시 시도해 주세요.";
+    return m || "잠시 후 다시 시도해 주세요.";
+  }
+
+  /* ------------------------------------------------------------- rules UI */
+  function applyRuleText() {
+    $$("[data-rule]").forEach(function (el) {
+      var key = el.getAttribute("data-rule");
+      var suffix = el.getAttribute("data-rule-suffix");
+      if (typeof rules[key] === "number") el.textContent = fmtNum(rules[key]) + (suffix == null ? "P" : suffix);
+    });
+  }
+
+  function loadRules() {
+    if (!sb) return Promise.resolve();
+    return sb.from("point_rules").select("key,value").then(function (res) {
+      if (res.error) { pushErr(res.error); return; }
+      (res.data || []).forEach(function (r) {
+        if (r && typeof r.value === "number") rules[r.key] = r.value;
+      });
+      applyRuleText();
+      updateFee();
+    }).catch(function (e) { pushErr(e); });
+  }
+
+  /* ------------------------------------------------------------ letter UI */
+  function effectiveStreak(p) {
+    if (!p || !p.last_checkin_date) return 0;
+    var today = kstTodayStr();
+    if (p.last_checkin_date === today || p.last_checkin_date === kstDaysAgoStr(1)) {
+      return Number(p.streak_count || 0);
+    }
+    return 0;
+  }
+  function streakFilled(streak) {
+    if (!streak) return 0;
+    var every = Math.max(1, Number(rules.streak_bonus_every || 7));
+    if (every !== 7) return Math.min(streak, 7);
+    return streak % 7 === 0 ? 7 : streak % 7;
+  }
+  function renderStreak(filled) {
+    var ol = $("#letterStreak");
+    if (!ol) return;
+    $$("li", ol).forEach(function (li, i) {
+      li.classList.toggle("is-on", i < filled);
+    });
+  }
+  function refreshLetterUI() {
+    var heading = $("#letterHeading");
+    var desc = $("#letterDesc");
+    var label = $("#letterStreakLabel");
+    if (!heading || !desc) return;
+    var loggedIn = A && A.isLoggedIn();
+    var envBtn = $("#letterEnvelope");
+    var envLabel = $("#letterEnvelopeLabel");
+    if (!loggedIn) {
+      if (envBtn) envBtn.classList.remove("is-opened");
+      if (envLabel) envLabel.textContent = "로그인하고 오늘의 레터 열기";
+      heading.textContent = "오늘의 레터가 도착했어요";
+      desc.textContent = "로그인하면 하루 한 번, 100~500P가 들어와요.";
+      renderStreak(0);
+      if (label) label.textContent = "로그인하면 연속 출석이 쌓여요";
+      return;
+    }
+    var profile = A.getProfile();
+    if (!profile) {
+      heading.textContent = "오늘의 레터가 도착했어요";
+      desc.textContent = "계정 정보를 준비하고 있어요. 잠시 후 다시 확인해 주세요.";
+      renderStreak(0);
+      return;
+    }
+    var checkedToday = profile.last_checkin_date === kstTodayStr();
+    var streak = effectiveStreak(profile);
+    if (envBtn) envBtn.classList.toggle("is-opened", checkedToday);
+    if (envLabel) envLabel.textContent = checkedToday ? "오늘의 레터를 열었어요 ✓" : "오늘의 레터 열기";
+    if (checkedToday) {
+      heading.textContent = "오늘의 레터를 열었어요";
+      desc.textContent = "내일 자정이 지나면 새 봉투가 도착해요.";
+    } else if (streak > 0) {
+      heading.textContent = "오늘의 레터가 도착했어요";
+      desc.textContent = "연속 " + streak + "일째! 오늘 봉투를 열면 기록이 이어져요.";
+    } else {
+      heading.textContent = "오늘의 레터가 도착했어요";
+      desc.textContent = "봉투를 누르면 오늘의 레터가 열려요. 100~500P가 들어와요.";
+    }
+    renderStreak(streakFilled(streak));
+    if (label) {
+      label.textContent = streak > 0
+        ? "연속 " + streak + "일째 · " + (streak % 7 === 0 ? "7일 보너스 받음" : (7 - (streak % 7)) + "일 더 모으면 +" + fmtNum(rules.streak_bonus) + "P")
+        : "아직 연속 출석 0일";
+    }
+  }
+  function setLetterResult(msg, isError) {
+    var el = $("#letterResult");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.classList.toggle("is-error", !!isError);
+    el.classList.toggle("is-show", !!msg);
+  }
+
+  var dailyChecking = false;
+  function openDaily() {
+    if (!A) return;
+    if (!A.isLoggedIn()) {
+      A.openAuthModal("login", "오늘의 레터를 열려면 로그인이 필요해요. 로그인하면 하루 한 번 100~500P가 들어와요.");
+      return;
+    }
+    if (dailyChecking) return;
+    if (!sb) { setLetterResult("연결을 불러오지 못했어요. 새로고침 후 다시 시도해 주세요.", true); return; }
+    dailyChecking = true;
+    var btn = $("#letterEnvelope");
+    if (btn) btn.classList.add("is-loading");
+    A.dailyCheckin().then(function (res) {
+      dailyChecking = false;
+      if (btn) btn.classList.remove("is-loading");
+      if (res.error) { setLetterResult(mapDbError(res.error), true); return; }
+      var d = res.data || {};
+      if (d.already_checked_in) {
+        setLetterResult("오늘의 레터는 이미 열었어요. 연속 " + (d.streak || 1) + "일째예요. 내일 자정이 지나면 새 봉투가 와요!", false);
+      } else {
+        var msg = "오늘의 레터에서 +" + fmtNum(d.points) + "P가 들어왔어요!";
+        if (d.bonus_points > 0) msg += " " + (d.streak || 7) + "일 연속 보너스 +" + fmtNum(d.bonus_points) + "P!";
+        msg += " (보유 " + fmtNum(d.points_balance) + "P)";
+        setLetterResult(msg, false);
+        if (btn) btn.classList.add("is-opened");
+      }
+      return A.refreshProfile().then(function () { refreshLetterUI(); });
+    }).catch(function (err) {
+      dailyChecking = false;
+      if (btn) btn.classList.remove("is-loading");
+      setLetterResult(mapDbError(err), true);
+    });
+  }
+
+  /* ------------------------------------------------------------ board UI */
+  function tabCategories(tab) {
+    if (tab === "together") return ["together"];
+    if (tab === "swap") return ["swap"];
+    if (tab === "daily_talk") return ["daily", "talk"];
+    return null;
+  }
+
+  function filteredPosts() {
+    var cats = tabCategories(state.tab);
+    if (!cats) return state.posts;
+    return state.posts.filter(function (p) { return cats.indexOf(p.category) !== -1; });
+  }
+
+  function excerptOf(body) {
+    var b = splitContact(body).body.replace(/\s+/g, " ").trim();
+    return b.length > 90 ? b.slice(0, 90) + "…" : b;
+  }
+
+  function boardCardHTML(p) {
+    var cat = CAT[p.category] || { label: p.category };
+    var author = state.authors[p.author_id] || {};
+    var nick = author.nickname || "크리에이터";
+    var closed = p.status === "closed";
+    var reward = "";
+    if (p.category === "together" && Number(p.reward_points) > 0) {
+      reward = '<span class="board-reward">보상 ' + fmtNum(p.reward_points) + "P</span>";
+    } else if (p.category === "swap") {
+      reward = '<span class="board-swap">1:1 교환</span>';
+    }
+    return (
+      '<li class="board-item">' +
+        '<button type="button" class="board-card' + (closed ? " is-closed" : "") + '" data-post-id="' + esc(p.id) + '">' +
+          '<span class="board-top">' +
+            '<span class="board-cat board-cat-' + esc(p.category) + '">' + esc(cat.label) + "</span>" +
+            (p.location ? '<span class="board-loc">' + esc(p.location) + "</span>" : "") +
+            (closed ? '<span class="board-closed">마감</span>' : "") +
+          "</span>" +
+          '<strong class="board-title">' + esc(p.title) + "</strong>" +
+          '<span class="board-excerpt">' + esc(excerptOf(p.body)) + "</span>" +
+          '<span class="board-foot">' +
+            '<span class="board-author">' + esc(nick) + "</span>" +
+            '<span class="board-time">' + esc(timeAgo(p.bumped_at || p.created_at)) + "</span>" +
+            reward +
+          "</span>" +
+        "</button>" +
+      "</li>"
+    );
+  }
+
+  function boardGuideHTML(tab) {
+    if (tab === "together") {
+      return "<strong>협찬 동행 · 촬영 품앗이</strong> — 글 작성 수수료 <strong>" + fmtNum(rules.fee_post_together) + "P</strong>. " +
+        "보상 포인트를 걸면 에스크로로 잠기고, 글을 마감하거나 삭제하면 남은 보상이 자동으로 돌아와요.";
+    }
+    if (tab === "swap") {
+      return "<strong>협찬템 물물교환 — 등록 전 꼭 확인해 주세요.</strong> 계약상 재판매·양도 금지가 걸린 제품은 물물교환도 문제가 될 수 있어요. " +
+        "글을 등록할 때 ‘계약상 재판매·양도 금지 제품이 아니며, 교환은 당사자 간 책임임을 확인합니다.’ 체크가 필수이며, 교환은 당사자 간 책임입니다. " +
+        "글 작성 수수료 <strong>" + fmtNum(rules.fee_post_swap) + "P</strong>.";
+    }
+    if (tab === "daily_talk") {
+      return "<strong>일상 동행 · 자유 토크</strong> — 협찬 밖에서도 카페·스냅·전시 동행이나 협업 이야기를 자유롭게 나눠요. " +
+        "단순 맞팔·자기홍보 글은 금지이며, 글을 올리면 <strong>" + fmtNum(rules.fee_post_daily) + "P</strong>가 차감돼요. " +
+        "신고가 누적된 글은 숨김 처리됩니다.";
+    }
+    return "";
+  }
+
+  function renderBoard() {
+    var list = $("#boardList");
+    var empty = $("#boardEmpty");
+    var count = $("#boardCount");
+    if (!list) return;
+
+    if (state.error) {
+      list.innerHTML = "";
+      if (empty) empty.hidden = false;
+      var et = $("#boardEmptyTitle"), ed = $("#boardEmptyDesc");
+      if (et) et.textContent = "게시판을 불러오지 못했어요.";
+      if (ed) ed.textContent = state.error;
+      if (count) count.textContent = "";
+      return;
+    }
+    var items = filteredPosts();
+    if (count) count.textContent = "글 " + fmtNum(items.length) + "개";
+    list.innerHTML = items.map(boardCardHTML).join("");
+    if (empty) {
+      if (items.length === 0) {
+        empty.hidden = false;
+        var t = $("#boardEmptyTitle"), d = $("#boardEmptyDesc");
+        if (t) t.textContent = state.posts.length === 0
+          ? "아직 등록된 글이 없어요. 첫 번째 글을 남겨 보세요!"
+          : "이 분류에는 아직 글이 없어요. 첫 번째 글을 남겨 보세요!";
+        if (d) d.textContent = "로그인 후 글쓰기 버튼을 눌러 글을 올려 보세요.";
+      } else {
+        empty.hidden = true;
+      }
+    }
+    var guide = $("#boardGuide");
+    if (guide) {
+      var g = boardGuideHTML(state.tab);
+      guide.innerHTML = g;
+      guide.hidden = !g;
+    }
+  }
+
+  function loadAuthors() {
+    var ids = {};
+    state.posts.forEach(function (p) { if (p.author_id) ids[p.author_id] = true; });
+    var idList = Object.keys(ids);
+    if (!idList.length) return Promise.resolve();
+    return sb.from("public_profiles").select("id,nickname,avatar_url").in("id", idList).then(function (res) {
+      if (res.error) { pushErr(res.error); return; }
+      (res.data || []).forEach(function (a) { state.authors[a.id] = a; });
+    }).catch(function (e) { pushErr(e); });
+  }
+
+  function loadPosts() {
+    if (!sb) {
+      state.error = "연결을 불러오지 못했어요. 잠시 후 새로고침해 주세요.";
+      state.loaded = true;
+      renderBoard();
+      return Promise.resolve();
+    }
+    state.loading = true;
+    return sb.from("lounge_posts")
+      .select("id,author_id,category,title,body,location,reward_points,escrow_points,swap_allowed,swap_allowed_note,swap_keep_until,swap_item_state,status,report_count,bumped_at,created_at")
+      .in("status", ["open", "closed"])
+      .order("bumped_at", { ascending: false })
+      .limit(100)
+      .then(function (res) {
+        if (res.error) {
+          pushErr(res.error);
+          state.error = mapDbError(res.error);
+          state.posts = [];
+        } else {
+          state.error = null;
+          state.posts = res.data || [];
+        }
+        state.loaded = true;
+        state.loading = false;
+        return loadAuthors();
+      })
+      .then(function () {
+        renderBoard();
+      })
+      .catch(function (e) {
+        pushErr(e);
+        state.loading = false;
+        state.loaded = true;
+        state.error = mapDbError(e);
+        renderBoard();
+      });
+  }
+
+  /* --------------------------------------------------------- modal infra */
+  var louOverlay = null;
+  var louLastFocus = null;
+
+  function ensureLouOverlay() {
+    if (louOverlay) return louOverlay;
+    louOverlay = document.createElement("div");
+    louOverlay.id = "loungeOverlay";
+    louOverlay.className = "modal-backdrop lounge-backdrop";
+    louOverlay.hidden = true;
+    document.body.appendChild(louOverlay);
+    louOverlay.addEventListener("click", function (e) {
+      if (e.target === louOverlay) closeLouModal();
+      var t = e.target.closest ? e.target.closest("[data-lm-close]") : null;
+      if (t) closeLouModal();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (!louOverlay || louOverlay.hidden) return;
+      if (e.key === "Escape") closeLouModal();
+    });
+    return louOverlay;
+  }
+  function openLouModal(html) {
+    ensureLouOverlay();
+    if (!louLastFocus) louLastFocus = document.activeElement;
+    louOverlay.innerHTML = html;
+    louOverlay.hidden = false;
+    document.body.classList.add("modal-open");
+    var m = $(".modal", louOverlay);
+    if (m && m.focus) m.focus();
+  }
+  function closeLouModal() {
+    if (!louOverlay || louOverlay.hidden) return;
+    louOverlay.hidden = true;
+    louOverlay.innerHTML = "";
+    document.body.classList.remove("modal-open");
+    if (louLastFocus && louLastFocus.focus) {
+      try { louLastFocus.focus(); } catch (e) { /* noop */ }
+    }
+    louLastFocus = null;
+  }
+
+  function armButton(btn, armedLabel, onConfirm) {
+    if (btn.dataset.armed === "1") {
+      btn.dataset.armed = "";
+      clearTimeout(Number(btn.dataset.armT));
+      btn.disabled = true;
+      onConfirm();
+      return;
+    }
+    btn.dataset.armed = "1";
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.textContent = armedLabel;
+    btn.classList.add("is-armed");
+    btn.dataset.armT = String(setTimeout(function () {
+      btn.dataset.armed = "";
+      btn.textContent = btn.dataset.label;
+      btn.classList.remove("is-armed");
+    }, 4000));
+  }
+
+  /* ------------------------------------------------------ detail modal */
+  function findPost(id) {
+    for (var i = 0; i < state.posts.length; i++) if (state.posts[i].id === id) return state.posts[i];
+    return null;
+  }
+
+  function openDetail(id) {
+    var p = findPost(id);
+    if (!p) return;
+    var me = A && A.getUser ? A.getUser() : null;
+    var mine = !!(me && me.id === p.author_id);
+    var cat = CAT[p.category] || { label: p.category };
+    var author = state.authors[p.author_id] || {};
+    var nick = author.nickname || "크리에이터";
+    var parts = splitContact(p.body);
+    var closed = p.status === "closed";
+
+    var extra = "";
+    if (p.category === "together" && Number(p.reward_points) > 0) {
+      extra += '<div class="detail-box detail-box-reward"><span>보상 포인트</span><strong>' + fmtNum(p.reward_points) + "P</strong>" +
+        (Number(p.escrow_points) > 0 ? '<small>남은 에스크로 ' + fmtNum(p.escrow_points) + "P</small>" : "<small>에스크로 정산 완료</small>") + "</div>";
+    }
+    if (p.category === "swap") {
+      var sw = [];
+      if (p.swap_item_state) sw.push("상태: " + esc(p.swap_item_state));
+      if (p.swap_keep_until) sw.push("유지 기간 종료일: " + esc(p.swap_keep_until));
+      if (p.swap_allowed_note) sw.push("확인 메모: " + esc(p.swap_allowed_note));
+      sw.push("계약상 재판매·양도 금지 제품이 아니며, 교환은 당사자 간 책임임을 확인한 글입니다.");
+      extra += '<div class="detail-box detail-box-swap"><span>물물교환 확인</span>' + sw.map(function (s) { return "<small>" + s + "</small>"; }).join("") + "</div>";
+    }
+
+    var actions = "";
+    if (mine) {
+      if (!closed) {
+        actions += '<button type="button" class="detail-btn" id="detailBump">끌어올리기 <small>' + fmtNum(rules.fee_bump) + "P</small></button>";
+        actions += '<button type="button" class="detail-btn" id="detailClose">마감하기</button>';
+      }
+      actions += '<button type="button" class="detail-btn detail-btn-danger" id="detailDelete">삭제</button>';
+    } else {
+      actions += '<button type="button" class="detail-btn detail-btn-danger" id="detailReportBtn">신고</button>';
+    }
+
+    var html =
+      '<div class="modal detail-modal" role="dialog" aria-modal="true" aria-labelledby="detailTitle" tabindex="-1">' +
+        '<button type="button" class="modal-close" data-lm-close aria-label="닫기">×</button>' +
+        '<div class="modal-body detail-body">' +
+          '<div class="detail-tags">' +
+            '<span class="board-cat board-cat-' + esc(p.category) + '">' + esc(cat.label) + "</span>" +
+            (p.location ? '<span class="board-loc">' + esc(p.location) + "</span>" : "") +
+            (closed ? '<span class="board-closed">마감됨</span>' : "") +
+          "</div>" +
+          '<h2 class="detail-title" id="detailTitle">' + esc(p.title) + "</h2>" +
+          '<p class="detail-meta">' + esc(nick) + " · " + esc(fmtFull(p.created_at)) + "</p>" +
+          '<div class="detail-content">' + esc(parts.body).replace(/\n/g, "<br>") + "</div>" +
+          (parts.contact ? '<div class="detail-contact"><span>연락 방법</span><p>' + esc(parts.contact) + "</p></div>" : "") +
+          extra +
+          '<div class="detail-actions">' + actions + "</div>" +
+          '<p class="detail-msg" id="detailMsg" role="status" aria-live="polite"></p>' +
+          '<div class="detail-report" id="detailReport" hidden>' +
+            '<label class="detail-report-label" for="detailReportReason">신고 사유</label>' +
+            '<textarea id="detailReportReason" rows="3" maxlength="300" placeholder="어떤 문제가 있는지 적어 주세요. (예: 단순 홍보·맞팔, 계약 위반, 허위 정보)"></textarea>' +
+            '<div class="detail-report-actions">' +
+              '<button type="button" class="detail-btn" id="detailReportCancel">취소</button>' +
+              '<button type="button" class="detail-btn detail-btn-danger" id="detailReportSubmit">신고 보내기</button>' +
+            "</div>" +
+          "</div>" +
+        "</div>" +
+        '<div class="modal-foot detail-foot">' + (mine ? "내가 쓴 글" : "신고가 누적되면 자동으로 숨김 처리돼요") + "</div>" +
+      "</div>";
+    openLouModal(html);
+
+    var msgEl = $("#detailMsg");
+    function say(t, isErr) { if (msgEl) { msgEl.textContent = t; msgEl.classList.toggle("is-error", !!isErr); } }
+
+    var bumpBtn = $("#detailBump");
+    if (bumpBtn) {
+      bumpBtn.addEventListener("click", function () {
+        armButton(bumpBtn, "다시 누르면 끌어올려요", function () {
+          sb.rpc("bump_lounge_post", { p_post_id: p.id }).then(function (res) {
+            if (res.error) { say(mapDbError(res.error), true); bumpBtn.disabled = false; bumpBtn.textContent = bumpBtn.dataset.label || "끌어올리기"; return; }
+            toast("글을 위로 올렸어요. " + fmtNum((res.data && res.data.fee) || rules.fee_bump) + "P 사용");
+            return Promise.all([loadPosts(), A.refreshProfile()]).then(function () { closeLouModal(); });
+          }).catch(function (e) { say(mapDbError(e), true); bumpBtn.disabled = false; });
+        });
+      });
+    }
+
+    var closeBtn = $("#detailClose");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", function () {
+        armButton(closeBtn, "다시 누르면 마감돼요", function () {
+          sb.from("lounge_posts").update({ status: "closed" }).eq("id", p.id).then(function (res) {
+            if (res.error) { say(mapDbError(res.error), true); closeBtn.disabled = false; closeBtn.textContent = closeBtn.dataset.label || "마감하기"; return; }
+            toast(Number(p.escrow_points) > 0
+              ? "마감했어요. 남은 보상 " + fmtNum(p.escrow_points) + "P는 자동으로 돌아왔어요."
+              : "글을 마감했어요.");
+            return Promise.all([loadPosts(), A.refreshProfile()]).then(function () { closeLouModal(); });
+          }).catch(function (e) { say(mapDbError(e), true); closeBtn.disabled = false; });
+        });
+      });
+    }
+
+    var delBtn = $("#detailDelete");
+    if (delBtn) {
+      delBtn.addEventListener("click", function () {
+        armButton(delBtn, "다시 누르면 삭제돼요", function () {
+          sb.from("lounge_posts").delete().eq("id", p.id).then(function (res) {
+            if (res.error) { say(mapDbError(res.error), true); delBtn.disabled = false; delBtn.textContent = delBtn.dataset.label || "삭제"; return; }
+            toast("글을 삭제했어요.");
+            return Promise.all([loadPosts(), A.refreshProfile()]).then(function () { closeLouModal(); });
+          }).catch(function (e) { say(mapDbError(e), true); delBtn.disabled = false; });
+        });
+      });
+    }
+
+    var repBtn = $("#detailReportBtn");
+    if (repBtn) {
+      repBtn.addEventListener("click", function () {
+        var box = $("#detailReport");
+        if (box) box.hidden = !box.hidden;
+        var ta = $("#detailReportReason");
+        if (ta && box && !box.hidden) ta.focus();
+      });
+    }
+    var repCancel = $("#detailReportCancel");
+    if (repCancel) repCancel.addEventListener("click", function () { var box = $("#detailReport"); if (box) box.hidden = true; });
+    var repSubmit = $("#detailReportSubmit");
+    if (repSubmit) {
+      repSubmit.addEventListener("click", function () {
+        var ta = $("#detailReportReason");
+        var reason = (ta && ta.value || "").trim();
+        if (reason.length < 2) { say("신고 사유를 2자 이상 적어 주세요.", true); return; }
+        repSubmit.disabled = true;
+        sb.rpc("report_lounge_post", { p_post_id: p.id, p_reason: reason }).then(function (res) {
+          repSubmit.disabled = false;
+          if (res.error) { say(mapDbError(res.error), true); return; }
+          var d = res.data || {};
+          if (d.already_reported) { say("이미 신고한 글이에요.", false); return; }
+          toast(d.hidden ? "신고가 접수되어 숨김 처리됐어요." : "신고가 접수됐어요. (누적 " + d.report_count + "건)");
+          return loadPosts().then(function () { if (d.hidden) closeLouModal(); });
+        }).catch(function (e) { repSubmit.disabled = false; say(mapDbError(e), true); });
+      });
+    }
+  }
+
+  /* -------------------------------------------------------- write modal */
+  var writeGroup = "together";
+
+  function writeCat() {
+    if (writeGroup === "daily_talk") {
+      var r = document.querySelector('#writeForm input[name="subcat"]:checked');
+      return r ? r.value : "daily";
+    }
+    return writeGroup;
+  }
+  function feeFor(cat) {
+    if (cat === "together") return Number(rules.fee_post_together || 0);
+    if (cat === "swap") return Number(rules.fee_post_swap || 0);
+    if (cat === "daily") return Number(rules.fee_post_daily || 0);
+    return Number(rules.fee_post_talk || 0);
+  }
+
+  function writeModalHTML(initialGroup) {
+    return (
+      '<div class="modal write-modal" role="dialog" aria-modal="true" aria-labelledby="writeTitle" tabindex="-1">' +
+        '<button type="button" class="modal-close" data-lm-close aria-label="닫기">×</button>' +
+        '<div class="modal-body write-body">' +
+          '<p class="auth-eyebrow">WRITE A POST</p>' +
+          '<h2 class="write-title" id="writeTitle">라운지에 글쓰기</h2>' +
+          '<p class="write-lead">어떤 글을 올릴까요? 글 작성에 따라 브레터 포인트(P)가 차감돼요.</p>' +
+          '<div class="write-cats" role="tablist" aria-label="글 분류">' +
+            '<button type="button" class="write-cat" role="tab" data-wcat="together">협찬 동행·촬영 품앗이</button>' +
+            '<button type="button" class="write-cat" role="tab" data-wcat="swap">협찬템 물물교환</button>' +
+            '<button type="button" class="write-cat" role="tab" data-wcat="daily_talk">일상 동행·자유 토크</button>' +
+          "</div>" +
+          '<form id="writeForm" novalidate>' +
+            '<div class="write-subcat" id="wmSubcat" hidden>' +
+              '<label class="write-radio"><input type="radio" name="subcat" value="daily" checked> 일상 동행</label>' +
+              '<label class="write-radio"><input type="radio" name="subcat" value="talk"> 자유 토크</label>' +
+            "</div>" +
+            '<label class="auth-field"><span>제목 <small>2~80자</small></span><input type="text" name="title" maxlength="80" placeholder="한 줄로 알려 주세요" required></label>' +
+            '<label class="auth-field"><span>본문 <small>2~3,000자</small></span><textarea name="body" rows="6" maxlength="2800" placeholder="어떤 도움이나 교환이 필요한지 적어 주세요." required></textarea></label>' +
+            '<div class="write-row">' +
+              '<label class="auth-field"><span>지역 <small>선택</small></span><input type="text" name="location" maxlength="40" placeholder="예: 서울 성수"></label>' +
+              '<label class="auth-field"><span>연락 방법 <small>필수</small></span><input type="text" name="contact" maxlength="120" placeholder="오픈채팅 링크 · 인스타 DM · 이메일" required></label>' +
+            "</div>" +
+
+            '<div class="write-reward" id="wmReward">' +
+              '<label class="auth-field"><span>보상 포인트 <small>0~100,000P · 100P 단위</small></span>' +
+                '<input type="number" name="reward" min="0" max="100000" step="100" value="0" inputmode="numeric"></label>' +
+              '<p class="write-hint">보상 포인트는 에스크로로 잠겨요. 글을 마감하거나 삭제하면 남은 보상이 자동으로 돌아와요.</p>' +
+            "</div>" +
+
+            '<div class="write-swap" id="wmSwap" hidden>' +
+              '<label class="write-check"><input type="checkbox" name="swapAck">' +
+                "<span>계약상 재판매·양도 금지 제품이 아니며, 교환은 당사자 간 책임임을 확인합니다.</span></label>" +
+              '<div class="write-row">' +
+                '<label class="auth-field"><span>제품 상태 <small>선택</small></span>' +
+                  '<select name="itemState"><option value="">선택해 주세요</option><option>미개봉</option><option>미사용</option><option>사용감 적음</option><option>사용감 있음</option></select></label>' +
+                '<label class="auth-field"><span>유지 기간 종료일 <small>선택</small></span><input type="date" name="keepUntil"></label>' +
+              "</div>" +
+              '<label class="auth-field"><span>양도·교환 확인 메모 <small>선택</small></span><input type="text" name="swapNote" maxlength="200" placeholder="예: 유지 기간 종료 후 양도 가능 확인"></label>' +
+            "</div>" +
+
+            '<div class="write-rules" id="wmRules" hidden>' +
+              "<strong>단순 홍보·맞팔 글은 금지돼요.</strong> 일상 동행·자유 토크 글은 <strong id=\"wmRulesFee\">300P</strong>가 차감되고, 신고가 누적된 글은 숨김 처리돼요." +
+            "</div>" +
+
+            '<div class="write-fee" id="wmFee">' +
+              '<span>글 작성 수수료 <strong id="wmFeeVal">0P</strong></span>' +
+              '<span>보상 에스크로 <strong id="wmEscrowVal">0P</strong></span>' +
+              '<span>보유 포인트 <strong id="wmBalanceVal">-</strong></span>' +
+              '<span>등록 후 남는 포인트 <strong id="wmAfterVal">-</strong></span>' +
+            "</div>" +
+            '<p class="auth-msg" id="wmMsg" role="alert" hidden></p>' +
+            '<div class="write-actions">' +
+              '<button type="button" class="btn-ghost" data-lm-close>취소</button>' +
+              '<button type="submit" class="auth-submit write-submit" id="wmSubmit">등록하기</button>' +
+            "</div>" +
+          "</form>" +
+        "</div>" +
+      "</div>"
+    );
+  }
+
+  function setWriteGroup(group) {
+    writeGroup = group;
+    $$(".write-cat", louOverlay).forEach(function (b) {
+      var on = b.getAttribute("data-wcat") === group;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    var sub = $("#wmSubcat"), rew = $("#wmReward"), sw = $("#wmSwap"), ru = $("#wmRules");
+    if (sub) sub.hidden = group !== "daily_talk";
+    if (rew) rew.hidden = group !== "together";
+    if (sw) sw.hidden = group !== "swap";
+    if (ru) ru.hidden = group !== "daily_talk";
+    updateFee();
+  }
+
+  function updateFee() {
+    var form = $("#writeForm");
+    if (!form) return;
+    var cat = writeCat();
+    var fee = feeFor(cat);
+    var reward = 0;
+    if (cat === "together") {
+      reward = parseInt(form.reward.value, 10);
+      if (!isFinite(reward) || reward < 0) reward = 0;
+      if (reward > 100000) reward = 100000;
+    }
+    var escrow = reward;
+    var profile = A && A.getProfile ? A.getProfile() : null;
+    var bal = profile ? Number(profile.points || 0) : null;
+    function setText(sel, t) { var el = $(sel); if (el) el.textContent = t; }
+    setText("#wmFeeVal", fmtNum(fee) + "P");
+    setText("#wmEscrowVal", fmtNum(escrow) + "P");
+    setText("#wmBalanceVal", bal == null ? "-" : fmtNum(bal) + "P");
+    var after = bal == null ? null : bal - fee - escrow;
+    setText("#wmAfterVal", after == null ? "-" : fmtNum(after) + "P");
+    var afterEl = $("#wmAfterVal");
+    if (afterEl) afterEl.classList.toggle("is-short", after != null && after < 0);
+    var rf = $("#wmRulesFee");
+    if (rf) rf.textContent = fmtNum(feeFor(cat)) + "P";
+
+    var submit = $("#wmSubmit");
+    var ack = form.swapAck ? form.swapAck.checked : true;
+    var needAck = cat === "swap" && !ack;
+    var short = after != null && after < 0;
+    if (submit) {
+      submit.disabled = needAck || short;
+      submit.title = needAck ? "양도·교환 가능 여부 확인에 체크해 주세요." : (short ? "포인트가 부족해요." : "");
+    }
+    if (needAck) showWriteMsg("물물교환 글은 ‘계약상 재판매·양도 금지 제품이 아니며, 교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.", true);
+    else if (short) showWriteMsg("포인트가 부족해요. 필요 " + fmtNum(fee + escrow) + "P · 보유 " + fmtNum(bal) + "P", true);
+    else showWriteMsg("", false);
+  }
+
+  function showWriteMsg(msg, isErr) {
+    var el = $("#wmMsg");
+    if (!el) return;
+    el.hidden = !msg;
+    el.textContent = msg || "";
+    el.classList.toggle("is-ok", !!msg && !isErr);
+    el.classList.toggle("is-error", !!msg && !!isErr);
+  }
+
+  function openWriteModal(prefixGroup) {
+    if (!A || !A.isLoggedIn()) {
+      pendingWrite = "together";
+      if (A) A.openAuthModal("login", "글을 쓰려면 로그인이 필요해요. 로그인하면 1,000P가 들어와요.");
+      return;
+    }
+    ensureLouOverlay();
+    openLouModal(writeModalHTML());
+    var form = $("#writeForm");
+    if (!form) return;
+
+    var group = "together";
+    if (prefixGroup === "swap") group = "swap";
+    else if (prefixGroup === "daily_talk" || prefixGroup === "daily" || prefixGroup === "talk") group = "daily_talk";
+    if (state.tab === "swap") group = "swap";
+    else if (state.tab === "daily_talk") group = "daily_talk";
+    else if (state.tab === "together" && !prefixGroup) group = "together";
+
+    $$(".write-cat", louOverlay).forEach(function (b) {
+      b.addEventListener("click", function () { setWriteGroup(b.getAttribute("data-wcat")); });
+    });
+    $$('#writeForm input[name="subcat"]', louOverlay).forEach(function (r) {
+      r.addEventListener("change", updateFee);
+    });
+    if (form.reward) form.reward.addEventListener("input", updateFee);
+    if (form.swapAck) form.swapAck.addEventListener("change", updateFee);
+
+    setWriteGroup(group);
+    if (A.refreshProfile) {
+      A.refreshProfile().then(function () { updateFee(); }).catch(function (e) { pushErr(e); });
+    }
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      showWriteMsg("", false);
+      var profile = A.getProfile();
+      if (!profile) { showWriteMsg("계정 정보를 불러오는 중이에요. 잠시 후 다시 시도해 주세요.", true); return; }
+      var cat = writeCat();
+      var title = (form.title.value || "").trim();
+      var body = (form.body.value || "").trim();
+      var loc = (form.location.value || "").trim();
+      var contact = (form.contact.value || "").trim();
+      var reward = 0;
+      if (title.length < 2 || title.length > 80) return showWriteMsg("제목은 2~80자로 입력해 주세요.", true);
+      if (body.length < 2) return showWriteMsg("본문을 2자 이상 입력해 주세요.", true);
+      if (!contact || contact.length < 2) return showWriteMsg("연락 방법을 입력해 주세요. (오픈채팅 링크 · 인스타 DM · 이메일 등)", true);
+      if (loc.length > 40) return showWriteMsg("지역은 40자 이내로 입력해 주세요.", true);
+      if (cat === "together") {
+        reward = parseInt(form.reward.value, 10);
+        if (!isFinite(reward) || reward < 0) return showWriteMsg("보상 포인트는 0P 이상으로 입력해 주세요.", true);
+        if (reward > 100000) return showWriteMsg("보상 포인트는 100,000P 이하로 입력해 주세요.", true);
+      }
+      if (cat === "swap" && !(form.swapAck && form.swapAck.checked)) {
+        return showWriteMsg("물물교환 글은 양도·교환 가능 여부 확인에 체크해야 등록할 수 있어요.", true);
+      }
+      var fullBody = body + CONTACT_MARK + contact;
+      if (fullBody.length > 3000) return showWriteMsg("본문과 연락 방법을 합쳐 3,000자 이내로 입력해 주세요.", true);
+      var fee = feeFor(cat);
+      if (Number(profile.points || 0) < fee + reward) {
+        return showWriteMsg("포인트가 부족해요. 필요 " + fmtNum(fee + reward) + "P · 보유 " + fmtNum(profile.points) + "P", true);
+      }
+
+      var payload = {
+        author_id: profile.id,
+        category: cat,
+        title: title,
+        body: fullBody,
+        location: loc || null,
+        reward_points: cat === "together" ? reward : 0,
+        swap_allowed: cat === "swap" ? true : false
+      };
+      if (cat === "swap") {
+        payload.swap_item_state = (form.itemState.value || "").trim() || null;
+        payload.swap_keep_until = (form.keepUntil.value || "").trim() || null;
+        payload.swap_allowed_note = (form.swapAllowedNote ? form.swapAllowedNote.value : (form.swapNote ? form.swapNote.value : "")).trim() || null;
+      }
+
+      var submit = $("#wmSubmit");
+      var oldLabel = submit ? submit.textContent : "";
+      if (submit) { submit.disabled = true; submit.textContent = "등록 중…"; }
+      sb.from("lounge_posts").insert(payload).select("id").single().then(function (res) {
+        if (res.error) {
+          if (submit) { submit.disabled = false; submit.textContent = oldLabel; }
+          showWriteMsg(mapDbError(res.error), true);
+          return;
+        }
+        closeLouModal();
+        if (A.refreshProfile) A.refreshProfile().catch(function () {});
+        return loadPosts().then(function () {
+          var costText = fee + reward > 0 ? " (" + fmtNum(fee + reward) + "P 사용)" : "";
+          toast("글이 등록됐어요!" + costText);
+        });
+      }).catch(function (err) {
+        if (submit) { submit.disabled = false; submit.textContent = oldLabel; }
+        showWriteMsg(mapDbError(err), true);
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------- events */
+  var pendingWrite = null;
+
+  function bindUI() {
+    var envelope = $("#letterEnvelope");
+    if (envelope) envelope.addEventListener("click", openDaily);
+
+    var heroWrite = $("#heroWriteBtn");
+    if (heroWrite) heroWrite.addEventListener("click", function () {
+      if (!A || !A.isLoggedIn()) {
+        pendingWrite = "together";
+        if (A) A.openAuthModal("login", "글을 쓰려면 로그인이 필요해요. 로그인하면 1,000P가 들어와요.");
+      } else {
+        openWriteModal(state.tab === "all" ? "together" : state.tab);
+      }
+    });
+
+    var writeBtn = $("#boardWriteBtn");
+    if (writeBtn) writeBtn.addEventListener("click", function () {
+      if (!A || !A.isLoggedIn()) {
+        pendingWrite = state.tab === "all" ? "together" : state.tab;
+        if (A) A.openAuthModal("login", "글을 쓰려면 로그인이 필요해요. 로그인하면 1,000P가 들어와요.");
+      } else {
+        openWriteModal(state.tab === "all" ? "together" : state.tab);
+      }
+    });
+    var emptyWrite = $("#boardEmptyWriteBtn");
+    if (emptyWrite) emptyWrite.addEventListener("click", function () { if (writeBtn) writeBtn.click(); });
+
+    $$(".board-tab").forEach(function (tabBtn) {
+      tabBtn.addEventListener("click", function () {
+        state.tab = tabBtn.getAttribute("data-cat") || "all";
+        $$(".board-tab").forEach(function (b) {
+          var on = b === tabBtn;
+          b.classList.toggle("is-active", on);
+          b.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        renderBoard();
+      });
+    });
+
+    var refreshBtn = $("#boardRefresh");
+    if (refreshBtn) refreshBtn.addEventListener("click", function () {
+      if (refreshBtn.classList.contains("is-spinning")) return;
+      refreshBtn.classList.add("is-spinning");
+      loadPosts().then(function () { refreshBtn.classList.remove("is-spinning"); });
+    });
+
+    var list = $("#boardList");
+    if (list) list.addEventListener("click", function (e) {
+      var card = e.target.closest ? e.target.closest("[data-post-id]") : null;
+      if (card) openDetail(card.getAttribute("data-post-id"));
+    });
+
+    var ledgerBtn = $("#openLedgerBtn");
+    if (ledgerBtn) ledgerBtn.addEventListener("click", function () {
+      if (!A) return;
+      if (!A.isLoggedIn()) { A.openAuthModal("login", "포인트 내역은 로그인 후에 볼 수 있어요."); return; }
+      A.openAccountModal();
+    });
+
+    document.addEventListener("bletter-auth", function (e) {
+      var d = e.detail || {};
+      refreshLetterUI();
+      updateHeroStatus();
+      if (!d.loggedIn) {
+        // 로그아웃되면 열려 있던 글쓰기·상세 모달 닫기
+        if (louOverlay && !louOverlay.hidden) closeLouModal();
+      }
+    });
+
+    document.addEventListener("bletter-auth-success", function () {
+      if (pendingWrite) {
+        var g = pendingWrite;
+        pendingWrite = null;
+        openWriteModal(g);
+      }
+    });
+  }
+
+  function updateHeroStatus() {
+    var el = $("#heroStatus");
+    if (!el) return;
+    if (A && A.isLoggedIn()) {
+      var p = A.getProfile();
+      el.textContent = p
+        ? (p.nickname || "크리에이터") + "님 · 오늘의 레터를 열어 보세요."
+        : "로그인됐어요. 오늘의 레터를 열어 보세요.";
+    } else {
+      el.textContent = "로그인하면 포인트가 쌓이고 글을 올릴 수 있어요.";
+    }
+  }
+
+  /* ---------------------------------------------------------------- init */
+  function init() {
+    if (window.BletterContact && window.BletterContact.apply) window.BletterContact.apply();
+    var dateEl = $("#letterDate");
+    if (dateEl) dateEl.textContent = kstDateLabel();
+    bindUI();
+    renderStreak(0);
+    updateHeroStatus();
+    refreshLetterUI();
+    applyRuleText();
+    loadRules();
+    loadPosts();
+
+    if (window.__letterAutoCheck && (location.hash === "#daily" || location.hash === "#today")) {
+      /* hash로 들어오면 강조만 (자동 출석은 아님) */
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+
+  window.BletterLounge = {
+    openDaily: openDaily,
+    openWriteModal: openWriteModal,
+    openDetail: openDetail,
+    reload: loadPosts,
+    getState: function () { return state; },
+    getRules: function () { return rules; }
+  };
+})();

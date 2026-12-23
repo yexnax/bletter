@@ -1,0 +1,767 @@
+/* =========================================================
+   브레터 인증 (Supabase Auth) — 전 페이지 공통
+   - config.js 의 SITE_CONFIG.supabase { url, publishableKey, oauth } 만 사용
+     (publishableKey 는 공개용 키 — 비밀키는 절대 여기 넣지 않습니다)
+   - 상단 인증 칩: 비로그인 "로그인" / 로그인 "닉네임 · 1,000P"
+   - 로그인·회원가입 모달 (이메일 직접 가입/로그인, Google·카카오는 oauth 설정 시에만 동작)
+   - 계정 모달: 닉네임 변경 · 보유 포인트 · 연속 출석 · 포인트 내역(point_ledger) · 로그아웃
+   - 휴대폰 미리보기·토스트 헬퍼 제공 (window.BletterAuth)
+   ========================================================= */
+(function () {
+  "use strict";
+
+  window.__APP_ERRORS__ = window.__APP_ERRORS__ || [];
+  if (!window.__APP_ERRORS_HOOKED__) {
+    window.__APP_ERRORS_HOOKED__ = true;
+    window.addEventListener("error", function (e) {
+      window.__APP_ERRORS__.push(String((e && e.message) || e));
+    });
+    window.addEventListener("unhandledrejection", function (e) {
+      var r = e && e.reason;
+      window.__APP_ERRORS__.push(String((r && (r.message || r)) || r));
+    });
+  }
+
+  function pushErr(err) {
+    var msg = err && err.message ? err.message : String(err || "");
+    if (msg) window.__APP_ERRORS__.push(msg);
+  }
+
+  var cfg = (window.SITE_CONFIG || {}).supabase || {};
+  var oauthCfg = cfg.oauth || {};
+  var sb = null;
+  if (window.supabase && cfg.url && cfg.publishableKey) {
+    try {
+      sb = window.supabase.createClient(cfg.url, cfg.publishableKey);
+    } catch (err) {
+      pushErr(err);
+    }
+  }
+
+  var state = {
+    user: null,
+    profile: null,
+    session: null,
+    ready: false,
+    referralChecked: false
+  };
+
+  var PENDING_REF_KEY = "bletter_pending_ref";
+
+  var REASON_LABELS = {
+    signup_bonus: "가입 웰컴 포인트",
+    referral_bonus: "친구 초대 보상",
+    daily_checkin: "오늘의 레터 열기",
+    streak_bonus: "연속 출석 보너스",
+    report_reward: "제보 보상",
+    helper_reward: "동행·촬영 품앗이 보상",
+    tip_shared: "협업 팁 공유",
+    admin_grant: "운영자 지급",
+    admin_adjust: "운영자 조정",
+    post_fee: "라운지 글 작성 수수료",
+    post_bump: "글 끌어올리기",
+    reward_escrow: "보상 에스크로",
+    reward_refund: "보상 반환",
+    reward_payout: "보상 지급",
+    reward_shop: "리워드샵",
+    popular_campaign_early: "인기 캠페인 선공개"
+  };
+
+  /* ------------------------------------------------------------ helpers */
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
+    });
+  }
+  function fmtNum(n) {
+    var v = Number(n || 0);
+    if (!isFinite(v)) v = 0;
+    return v.toLocaleString("ko-KR");
+  }
+  function fmtPoints(n) { return fmtNum(n) + "P"; }
+  function fmtDateTime(iso) {
+    try {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return "";
+      return d.toLocaleString("ko-KR", {
+        timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false
+      });
+    } catch (e) { return ""; }
+  }
+  function toast(msg) {
+    var el = $("#authToast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "authToast";
+      el.className = "auth-toast";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.classList.add("is-show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove("is-show"); }, 2600);
+  }
+
+  function translateError(err) {
+    var m = String((err && (err.message || err.error_description)) || err || "");
+    var code = String((err && err.code) || "");
+    var low = m.toLowerCase();
+    if (low.indexOf("invalid login credentials") !== -1) return "이메일 또는 비밀번호가 맞지 않아요.";
+    if (low.indexOf("email not confirmed") !== -1) return "아직 이메일 인증이 안 됐어요. 가입 확인 메일의 인증 링크를 먼저 눌러 주세요.";
+    if (low.indexOf("user already registered") !== -1 || low.indexOf("already been registered") !== -1) return "이미 가입된 이메일이에요. 로그인 탭에서 로그인해 주세요.";
+    if (low.indexOf("password should be at least") !== -1 || low.indexOf("weak_password") !== -1 || code === "weak_password") return "비밀번호는 6자 이상이어야 해요.";
+    if (low.indexOf("unable to validate email") !== -1 || low.indexOf("invalid email") !== -1 || code === "email_address_invalid") return "이메일 주소를 다시 확인해 주세요.";
+    if (low.indexOf("only request this after") !== -1 || low.indexOf("rate limit") !== -1 || low.indexOf("too many") !== -1 || code === "over_email_send_rate_limit") return "요청이 너무 잦아요. 잠시 후 다시 시도해 주세요.";
+    if (low.indexOf("signups not allowed") !== -1 || low.indexOf("signup is disabled") !== -1) return "지금은 새 가입을 받고 있지 않아요. 잠시 후 다시 시도해 주세요.";
+    if (low.indexOf("failed to fetch") !== -1 || low.indexOf("networkerror") !== -1) return "인터넷 연결을 확인하고 다시 시도해 주세요.";
+    if (low.indexOf("not_authenticated") !== -1) return "로그인이 필요해요.";
+    if (low.indexOf("insufficient_points") !== -1) return "포인트가 부족해요.";
+    return m || "잠시 후 다시 시도해 주세요.";
+  }
+
+  /* ------------------------------------------------------- auth session */
+  function loadProfile() {
+    if (!sb || !state.user) { state.profile = null; return Promise.resolve(null); }
+    return sb.from("profiles").select("*").eq("id", state.user.id).maybeSingle()
+      .then(function (res) {
+        if (res.error) { pushErr(res.error); return null; }
+        state.profile = res.data || null;
+        return state.profile;
+      })
+      .catch(function (e) { pushErr(e); return null; });
+  }
+
+  function applySession(session) {
+    state.session = session || null;
+    state.user = session && session.user ? session.user : null;
+    state.referralChecked = false;
+    if (!state.user) {
+      state.profile = null;
+      return Promise.resolve(null);
+    }
+    return loadProfile().then(function (profile) {
+      return maybeApplyPendingReferral(profile);
+    });
+  }
+
+  // 이메일 인증을 거쳐 처음 로그인했을 때, 가입 때 적어 둔 초대 코드를 자동 반영
+  function maybeApplyPendingReferral(profile) {
+    if (!sb || !state.user || state.referralChecked) return Promise.resolve(profile);
+    state.referralChecked = true;
+    var code = "";
+    try { code = localStorage.getItem(PENDING_REF_KEY) || ""; } catch (e) { code = ""; }
+    if (!profile || !code || profile.referred_by) {
+      if (code) { try { localStorage.removeItem(PENDING_REF_KEY); } catch (e2) {} }
+      return Promise.resolve(profile);
+    }
+    return sb.rpc("apply_referral", { p_code: code })
+      .then(function (res) {
+        try { localStorage.removeItem(PENDING_REF_KEY); } catch (e) {}
+        if (res && res.data && res.data.ok) {
+          return loadProfile();
+        }
+        return profile;
+      })
+      .catch(function () { return profile; });
+  }
+
+  function emit() {
+    updateChip();
+    var detail = {
+      loggedIn: !!state.user,
+      user: state.user,
+      profile: state.profile
+    };
+    try {
+      document.dispatchEvent(new CustomEvent("bletter-auth", { detail: detail }));
+    } catch (e) { /* noop */ }
+  }
+
+  /* ----------------------------------------------------------- auth chip */
+  var chipEl = null;
+  function mountChip() {
+    var nav = $(".header-nav");
+    if (!nav) return;
+    if ($("#authChip")) { chipEl = $("#authChip"); return; }
+    chipEl = document.createElement("button");
+    chipEl.type = "button";
+    chipEl.id = "authChip";
+    chipEl.className = "auth-chip";
+    chipEl.setAttribute("aria-haspopup", "dialog");
+    chipEl.addEventListener("click", function () {
+      if (state.user) openAccountModal();
+      else openAuthModal("login");
+    });
+    nav.appendChild(chipEl);
+    updateChip();
+  }
+
+  function updateChip() {
+    if (!chipEl) return;
+    if (state.user) {
+      var p = state.profile || {};
+      var nick = p.nickname || (state.user.email ? state.user.email.split("@")[0] : "회원");
+      var pts = fmtPoints(p.points || 0);
+      chipEl.classList.add("is-logged-in");
+      chipEl.setAttribute("aria-label", nick + " 님의 계정 · " + pts + " · 계정 열기");
+      chipEl.title = nick + " · " + pts;
+      chipEl.innerHTML =
+        '<span class="auth-chip-dot" aria-hidden="true"></span>' +
+        '<span class="auth-chip-name">' + esc(nick) + '</span>' +
+        '<span class="auth-chip-sep" aria-hidden="true"> · </span>' +
+        '<span class="auth-chip-pts">' + esc(pts) + "</span>";
+    } else {
+      chipEl.classList.remove("is-logged-in");
+      chipEl.setAttribute("aria-label", "로그인 또는 회원가입");
+      chipEl.removeAttribute("title");
+      chipEl.innerHTML = "로그인";
+    }
+  }
+
+  /* --------------------------------------------------------- modal infra */
+  var overlay = null;
+  var modalKind = null; // "auth" | "account"
+  var lastFocus = null;
+
+  function ensureOverlay() {
+    if (overlay) return overlay;
+    overlay = document.createElement("div");
+    overlay.id = "authOverlay";
+    overlay.className = "modal-backdrop auth-backdrop";
+    overlay.hidden = true;
+    document.body.appendChild(overlay);
+    overlay.addEventListener("click", function (e) {
+      if (e.target === overlay) closeModal();
+      var t = e.target.closest ? e.target.closest("[data-auth-close]") : null;
+      if (t) closeModal();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (!overlay || overlay.hidden) return;
+      if (e.key === "Escape") closeModal();
+    });
+    return overlay;
+  }
+
+  function openModalShell(kind) {
+    ensureOverlay();
+    modalKind = kind;
+    if (!lastFocus) lastFocus = document.activeElement;
+    overlay.hidden = false;
+    document.body.classList.add("modal-open");
+  }
+
+  function closeModal() {
+    if (!overlay || overlay.hidden) return;
+    overlay.hidden = true;
+    overlay.innerHTML = "";
+    modalKind = null;
+    document.body.classList.remove("modal-open");
+    if (lastFocus && lastFocus.focus) {
+      try { lastFocus.focus(); } catch (e) { /* noop */ }
+    }
+    lastFocus = null;
+  }
+
+  /* --------------------------------------------------------- auth modal */
+  function authModalHTML(mode) {
+    var cfgOauth = oauthCfg || {};
+    function badge(provider) {
+      return cfgOauth[provider] ? "" : '<span class="auth-soon">연결 준비 중</span>';
+    }
+    return (
+      '<div class="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle" tabindex="-1">' +
+        '<button type="button" class="modal-close" data-auth-close aria-label="닫기">×</button>' +
+        '<div class="modal-body auth-body">' +
+          '<p class="auth-eyebrow">BLETTER ACCOUNT</p>' +
+          '<h2 class="auth-title" id="authModalTitle">브레터 시작하기</h2>' +
+          '<p class="auth-lead" id="authLead">가입하면 <strong>1,000P</strong>가 바로 들어와요. 이메일로 10초면 충분해요.</p>' +
+
+          '<div class="auth-social">' +
+            '<button type="button" class="auth-social-btn" data-oauth="google">' +
+              '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="#18181B" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.4z"/><path fill="#52525B" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#A1A1AA" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14z"/><path fill="#D4D4D8" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9C17 2.9 14.7 2 12 2a10 10 0 0 0-8.9 5.4L6.4 10c.8-2.3 3-4.1 5.6-4.1z"/></svg>' +
+              "<span>Google로 계속하기</span>" + badge("google") +
+            "</button>" +
+            '<button type="button" class="auth-social-btn" data-oauth="kakao">' +
+              '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="#18181B" d="M12 3C6.9 3 2.8 6.1 2.8 10c0 2.4 1.5 4.5 3.8 5.9l-.9 3.3c-.1.3.2.6.5.4l3.9-2.5c.6.1 1.2.1 1.9.1 5.1 0 9.2-3.1 9.2-7.1S17.1 3 12 3z"/></svg>' +
+              "<span>카카오로 계속하기</span>" + badge("kakao") +
+            "</button>" +
+          "</div>" +
+          '<p class="auth-notice" id="authOauthNotice" role="status" aria-live="polite" hidden></p>' +
+
+          '<div class="auth-divider"><span>또는 이메일로</span></div>' +
+
+          '<div class="auth-tabs" role="tablist" aria-label="로그인 또는 회원가입">' +
+            '<button type="button" class="auth-tab" role="tab" data-auth-tab="login" aria-selected="' + (mode === "signup" ? "false" : "true") + '">로그인</button>' +
+            '<button type="button" class="auth-tab" role="tab" data-auth-tab="signup" aria-selected="' + (mode === "signup" ? "true" : "false") + '">회원가입</button>' +
+          "</div>" +
+
+          '<form class="auth-form" id="authLoginForm" novalidate' + (mode === "signup" ? " hidden" : "") + ">" +
+            '<label class="auth-field"><span>이메일</span><input type="email" name="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required></label>' +
+            '<label class="auth-field"><span>비밀번호</span><input type="password" name="password" autocomplete="current-password" placeholder="비밀번호" required></label>' +
+            '<p class="auth-msg" id="authLoginMsg" role="alert" hidden></p>' +
+            '<button type="submit" class="auth-submit">로그인</button>' +
+          "</form>" +
+
+          '<form class="auth-form" id="authSignupForm" novalidate' + (mode === "signup" ? "" : " hidden") + ">" +
+            '<label class="auth-field"><span>닉네임 <small>2~20자</small></span><input type="text" name="nickname" maxlength="20" autocomplete="nickname" placeholder="브레터에서 보일 이름" required></label>' +
+            '<label class="auth-field"><span>이메일</span><input type="email" name="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required></label>' +
+            '<label class="auth-field"><span>비밀번호 <small>6자 이상</small></span><input type="password" name="password" autocomplete="new-password" placeholder="6자 이상" minlength="6" required></label>' +
+            '<label class="auth-field"><span>친구 초대 코드 <small>선택</small></span><input type="text" name="referral" maxlength="12" placeholder="초대 코드가 있으면 입력해 주세요" autocapitalize="characters"></label>' +
+            '<p class="auth-msg" id="authSignupMsg" role="alert" hidden></p>' +
+            '<button type="submit" class="auth-submit">회원가입</button>' +
+            '<p class="auth-terms">가입하면 <a href="./terms.html" target="_blank" rel="noopener">이용약관</a>과 <a href="./privacy.html" target="_blank" rel="noopener">개인정보처리방침</a>에 동의하는 것으로 봅니다.</p>' +
+          "</form>" +
+
+          '<div class="auth-done" id="authDone" hidden>' +
+            '<p class="auth-done-mark" aria-hidden="true">✓</p>' +
+            '<p class="auth-done-title">가입 확인 메일을 보냈어요</p>' +
+            '<p class="auth-done-text">이메일함을 열어 <strong>인증 링크</strong>를 눌러 주세요. 인증을 마치면 로그인되어 <strong>1,000P</strong>가 들어와요.</p>' +
+            '<p class="auth-done-sub">메일이 보이지 않으면 스팸함도 함께 확인해 주세요.</p>' +
+            '<button type="button" class="auth-submit" data-auth-tab="login">로그인 화면으로</button>' +
+          "</div>" +
+        "</div>" +
+        '<div class="modal-foot auth-foot">브레터는 이메일 계정으로 안전하게 로그인해요 · 문의 <a href="mailto:ye@yexna.kr">ye@yexna.kr</a></div>' +
+      "</div>"
+    );
+  }
+
+  function setAuthTab(tab) {
+    var root = overlay;
+    if (!root) return;
+    var isSignup = tab === "signup";
+    $$("[data-auth-tab]", root).forEach(function (b) {
+      if (b.classList.contains("auth-tab")) {
+        b.classList.toggle("is-active", b.getAttribute("data-auth-tab") === tab);
+        b.setAttribute("aria-selected", b.getAttribute("data-auth-tab") === tab ? "true" : "false");
+      }
+    });
+    var done = $("#authDone", root);
+    var login = $("#authLoginForm", root);
+    var signup = $("#authSignupForm", root);
+    if (done) done.hidden = true;
+    if (login) login.hidden = isSignup;
+    if (signup) signup.hidden = !isSignup;
+    var lead = $("#authLead", root);
+    if (lead) {
+      lead.hidden = false;
+      lead.innerHTML = isSignup
+        ? "가입하면 <strong>1,000P</strong>가 바로 들어와요. 이메일로 10초면 충분해요."
+        : "다시 만나서 반가워요. 이메일과 비밀번호로 로그인해 주세요.";
+    }
+    var title = $("#authModalTitle", root);
+    if (title) title.textContent = isSignup ? "브레터 시작하기" : "다시 만나서 반가워요";
+  }
+
+  function showAuthMsg(id, msg) {
+    var el = $("#" + id);
+    if (!el) return;
+    if (!msg) { el.hidden = true; el.textContent = ""; return; }
+    el.hidden = false;
+    el.textContent = msg;
+  }
+
+  function setBusy(btn, busy, busyText) {
+    if (!btn) return;
+    if (busy) {
+      btn.dataset.label = btn.textContent;
+      btn.textContent = busyText || "잠시만요…";
+      btn.disabled = true;
+    } else {
+      if (btn.dataset.label) btn.textContent = btn.dataset.label;
+      btn.disabled = false;
+    }
+  }
+
+  function openAuthModal(mode, notice) {
+    if (!sb) {
+      toast("로그인 연결을 불러오지 못했어요. 새로고침 후 다시 시도해 주세요.");
+      return;
+    }
+    openModalShell("auth");
+    overlay.innerHTML = authModalHTML(mode === "signup" ? "signup" : "login");
+    setAuthTab(mode === "signup" ? "signup" : "login");
+    if (notice) {
+      var n = $("#authOauthNotice", overlay);
+      if (n) { n.hidden = false; n.textContent = notice; }
+    }
+
+    // 탭 전환
+    $$("[data-auth-tab]", overlay).forEach(function (btn) {
+      btn.addEventListener("click", function (e) {
+        e.preventDefault();
+        setAuthTab(btn.getAttribute("data-auth-tab"));
+        var noticeEl = $("#authOauthNotice", overlay);
+        if (noticeEl) { noticeEl.hidden = true; noticeEl.textContent = ""; }
+      });
+    });
+
+    // 소셜 로그인 (설정 전에는 안내만)
+    $$("[data-oauth]", overlay).forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var provider = btn.getAttribute("data-oauth");
+        var enabled = !!oauthCfg[provider];
+        var name = provider === "google" ? "Google" : "카카오";
+        var noticeEl = $("#authOauthNotice", overlay);
+        if (!enabled) {
+          if (noticeEl) {
+            noticeEl.hidden = false;
+            noticeEl.textContent = name + " 로그인은 곧 연결됩니다. 지금은 이메일로 10초 만에 가입해 주세요!";
+          }
+          return;
+        }
+        if (!sb) return;
+        sb.auth.signInWithOAuth({
+          provider: provider,
+          options: { redirectTo: location.origin + "/lounge.html" }
+        }).catch(function (err) {
+          if (noticeEl) { noticeEl.hidden = false; noticeEl.textContent = translateError(err); }
+        });
+      });
+    });
+
+    // 로그인 제출
+    var loginForm = $("#authLoginForm", overlay);
+    if (loginForm) {
+      loginForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        showAuthMsg("authLoginMsg", "");
+        var email = (loginForm.email.value || "").trim();
+        var password = loginForm.password.value || "";
+        if (!email || email.indexOf("@") === -1) return showAuthMsg("authLoginMsg", "이메일 주소를 입력해 주세요.");
+        if (!password) return showAuthMsg("authLoginMsg", "비밀번호를 입력해 주세요.");
+        var btn = loginForm.querySelector('button[type="submit"]');
+        setBusy(btn, true, "로그인 중…");
+        sb.auth.signInWithPassword({ email: email, password: password })
+          .then(function (res) {
+            setBusy(btn, false);
+            if (res.error) return showAuthMsg("authLoginMsg", translateError(res.error));
+            return applySession(res.data ? res.data.session : null).then(function () {
+              emit();
+              closeModal();
+              toast("어서 오세요, " + ((state.profile && state.profile.nickname) || "크리에이터") + "님!");
+              afterAuthSuccess();
+            });
+          })
+          .catch(function (err) { setBusy(btn, false); showAuthMsg("authLoginMsg", translateError(err)); });
+      });
+    }
+
+    // 회원가입 제출
+    var signupForm = $("#authSignupForm", overlay);
+    if (signupForm) {
+      signupForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        showAuthMsg("authSignupMsg", "");
+        var nickname = (signupForm.nickname.value || "").trim();
+        var email = (signupForm.email.value || "").trim();
+        var password = signupForm.password.value || "";
+        var referral = (signupForm.referral.value || "").trim().toUpperCase();
+        if (nickname.length < 2 || nickname.length > 20) return showAuthMsg("authSignupMsg", "닉네임은 2~20자로 입력해 주세요.");
+        if (!email || email.indexOf("@") === -1) return showAuthMsg("authSignupMsg", "이메일 주소를 입력해 주세요.");
+        if (password.length < 6) return showAuthMsg("authSignupMsg", "비밀번호는 6자 이상이어야 해요.");
+        var btn = signupForm.querySelector('button[type="submit"]');
+        setBusy(btn, true, "가입 중…");
+        sb.auth.signUp({
+          email: email,
+          password: password,
+          options: {
+            data: { nickname: nickname },
+            emailRedirectTo: location.origin + "/lounge.html"
+          }
+        }).then(function (res) {
+          setBusy(btn, false);
+          if (res.error) return showAuthMsg("authSignupMsg", translateError(res.error));
+          var data = res.data || {};
+          var user = data.user;
+          var session = data.session;
+          if (referral) {
+            try { localStorage.setItem(PENDING_REF_KEY, referral); } catch (e) {}
+          }
+          // 이미 가입된 이메일(확인 메일 재발송 방지용 익명 사용자 반환)
+          if (user && Array.isArray(user.identities) && user.identities.length === 0 && !session) {
+            showAuthMsg("authSignupMsg", "이미 가입된 이메일이에요. 로그인 탭에서 로그인해 주세요.");
+            setAuthTab("login");
+            var lf = $("#authLoginForm", overlay);
+            if (lf && lf.email) lf.email.value = email;
+            return;
+          }
+          if (session) {
+            // Confirm email 이 꺼져 있어 바로 로그인된 경우
+            return applySession(session).then(function (profile) {
+              emit();
+              closeModal();
+              toast("환영해요! " + ((profile && profile.nickname) || nickname) + "님, 1,000P가 들어왔어요.");
+              afterAuthSuccess();
+            });
+          }
+          // Confirm email 이 켜져 있어 인증 메일을 기다리는 경우
+          var done = $("#authDone", overlay);
+          var lead = $("#authLead", overlay);
+          if (loginForm) loginForm.hidden = true;
+          if (signupForm) signupForm.hidden = true;
+          if (lead) lead.hidden = true;
+          if (done) done.hidden = false;
+          var title = $("#authModalTitle", overlay);
+          if (title) title.textContent = "메일함을 확인해 주세요";
+        }).catch(function (err) {
+          setBusy(btn, false);
+          showAuthMsg("authSignupMsg", translateError(err));
+        });
+      });
+    }
+
+    var modal = $(".modal", overlay);
+    if (modal && modal.focus) modal.focus();
+  }
+
+  /* ------------------------------------------------------ account modal */
+  function accountModalHTML() {
+    var p = state.profile || {};
+    var nick = p.nickname || "크리에이터";
+    var email = state.user && state.user.email ? state.user.email : "";
+    var initial = nick.slice(0, 1).toUpperCase();
+    return (
+      '<div class="modal account-modal" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle" tabindex="-1">' +
+        '<button type="button" class="modal-close" data-auth-close aria-label="닫기">×</button>' +
+        '<div class="modal-body account-body">' +
+          '<p class="auth-eyebrow">MY BLETTER</p>' +
+          '<div class="account-head">' +
+            '<span class="account-avatar" aria-hidden="true">' + esc(initial) + "</span>" +
+            '<div class="account-head-text">' +
+              '<h2 class="account-name" id="accountModalTitle">' + esc(nick) + "</h2>" +
+              '<p class="account-email">' + esc(email) + "</p>" +
+            "</div>" +
+          "</div>" +
+          '<div class="account-stats">' +
+            '<div class="account-stat"><span>브레터 포인트</span><strong id="accountPoints">' + esc(fmtPoints(p.points || 0)) + "</strong></div>" +
+            '<div class="account-stat"><span>연속 출석</span><strong id="accountStreak">' + esc((p.streak_count || 0) + "일") + "</strong></div>" +
+          "</div>" +
+          '<button type="button" class="account-checkin" id="accountCheckinBtn">오늘의 레터 열기 <span aria-hidden="true">→</span></button>' +
+          '<div class="account-nick">' +
+            '<label class="account-nick-label" for="accountNickInput">닉네임 변경</label>' +
+            '<div class="account-nick-row">' +
+              '<input type="text" id="accountNickInput" maxlength="20" value="' + esc(nick) + '" autocomplete="nickname">' +
+              '<button type="button" class="account-mini-btn" id="accountNickSave">변경</button>' +
+            "</div>" +
+            '<p class="account-msg" id="accountNickMsg" role="status" aria-live="polite"></p>' +
+          "</div>" +
+          (p.referral_code
+            ? '<div class="account-ref"><span>내 초대 코드</span><strong id="accountRefCode">' + esc(p.referral_code) + "</strong>" +
+              '<button type="button" class="account-mini-btn" id="accountRefCopy">복사</button></div>'
+            : "") +
+          '<div class="account-ledger">' +
+            '<h3 class="account-ledger-title">포인트 내역</h3>' +
+            '<ul class="account-ledger-list" id="accountLedgerList"><li class="account-ledger-empty">불러오는 중…</li></ul>' +
+          "</div>" +
+          '<button type="button" class="account-logout" id="accountLogout">로그아웃</button>' +
+        "</div>" +
+      "</div>"
+    );
+  }
+
+  function renderLedger(rows) {
+    var list = $("#accountLedgerList");
+    if (!list) return;
+    if (!rows || !rows.length) {
+      list.innerHTML = '<li class="account-ledger-empty">아직 포인트 내역이 없어요.</li>';
+      return;
+    }
+    list.innerHTML = rows.map(function (r) {
+      var amt = Number(r.amount || 0);
+      var label = REASON_LABELS[r.reason] || r.reason || "포인트";
+      var memo = r.memo && r.memo !== label ? r.memo : "";
+      return (
+        '<li class="account-ledger-item">' +
+          '<span class="account-ledger-info">' +
+            '<strong>' + esc(label) + "</strong>" +
+            (memo ? "<small>" + esc(memo) + "</small>" : "") +
+            '<small class="account-ledger-date">' + esc(fmtDateTime(r.created_at)) + " · 잔액 " + esc(fmtNum(r.balance_after)) + "P</small>" +
+          "</span>" +
+          '<span class="account-ledger-amt' + (amt < 0 ? " is-minus" : " is-plus") + '">' + (amt > 0 ? "+" : "") + esc(fmtNum(amt)) + "P</span>" +
+        "</li>"
+      );
+    }).join("");
+  }
+
+  function loadLedger() {
+    if (!sb || !state.user) return;
+    sb.from("point_ledger")
+      .select("id,amount,balance_after,reason,memo,created_at")
+      .order("created_at", { ascending: false })
+      .limit(20)
+      .then(function (res) {
+        if (res.error) { pushErr(res.error); renderLedger([]); return; }
+        renderLedger(res.data || []);
+      })
+      .catch(function (e) { pushErr(e); renderLedger([]); });
+  }
+
+  function openAccountModal() {
+    if (!state.user) { openAuthModal("login"); return; }
+    openModalShell("account");
+    overlay.innerHTML = accountModalHTML();
+
+    loadProfile().then(function (p) {
+      if (modalKind !== "account") return;
+      var pts = $("#accountPoints");
+      var streak = $("#accountStreak");
+      var nameEl = $("#accountModalTitle");
+      var input = $("#accountNickInput");
+      if (pts) pts.textContent = fmtPoints((p && p.points) || 0);
+      if (streak) streak.textContent = ((p && p.streak_count) || 0) + "일";
+      if (nameEl && p && p.nickname) nameEl.textContent = p.nickname;
+      if (input && p && p.nickname && document.activeElement !== input) input.value = p.nickname;
+      updateChip();
+    });
+
+    loadLedger();
+
+    var checkin = $("#accountCheckinBtn");
+    if (checkin) {
+      checkin.addEventListener("click", function () {
+        closeModal();
+        if (window.BletterLounge && typeof window.BletterLounge.openDaily === "function") {
+          window.BletterLounge.openDaily();
+        } else {
+          location.href = "./lounge.html#today";
+        }
+      });
+    }
+
+    var save = $("#accountNickSave");
+    if (save) {
+      save.addEventListener("click", function () {
+        var input = $("#accountNickInput");
+        var msg = $("#accountNickMsg");
+        var nick = (input.value || "").trim();
+        if (nick.length < 2 || nick.length > 20) { msg.textContent = "닉네임은 2~20자로 입력해 주세요."; msg.className = "account-msg is-error"; return; }
+        save.disabled = true;
+        sb.from("profiles").update({ nickname: nick }).eq("id", state.user.id).then(function (res) {
+          save.disabled = false;
+          if (res.error) { msg.textContent = translateError(res.error); msg.className = "account-msg is-error"; return; }
+          return loadProfile().then(function () {
+            emit();
+            msg.textContent = "닉네임을 바꿨어요.";
+            msg.className = "account-msg is-ok";
+            var nameEl = $("#accountModalTitle");
+            if (nameEl) nameEl.textContent = nick;
+            toast("닉네임을 \"" + nick + "\"(으)로 바꿨어요.");
+          });
+        }).catch(function (e) { save.disabled = false; msg.textContent = translateError(e); msg.className = "account-msg is-error"; });
+      });
+    }
+
+    var copyBtn = $("#accountRefCopy");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", function () {
+        var code = ($("#accountRefCode") || {}).textContent || "";
+        function done() { copyBtn.textContent = "복사됨!"; setTimeout(function () { copyBtn.textContent = "복사"; }, 1800); }
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(code).then(done, done);
+        } else { done(); }
+      });
+    }
+
+    var logout = $("#accountLogout");
+    if (logout) {
+      logout.addEventListener("click", function () {
+        logout.disabled = true;
+        sb.auth.signOut().then(function () {
+          return applySession(null).then(function () {
+            emit();
+            closeModal();
+            toast("로그아웃했어요.");
+          });
+        }).catch(function (e) { logout.disabled = false; pushErr(e); toast("로그아웃에 실패했어요. 다시 시도해 주세요."); });
+      });
+    }
+
+    var modal = $(".modal", overlay);
+    if (modal && modal.focus) modal.focus();
+  }
+
+  /* --------------------------------------------------- after-auth hook */
+  // 로그인 직후 이전에 눌렀던 작업(있다면)을 이어서 실행하도록 페이지에 알림
+  function afterAuthSuccess() {
+    try {
+      document.dispatchEvent(new CustomEvent("bletter-auth-success"));
+    } catch (e) { /* noop */ }
+  }
+
+  /* -------------------------------------------------------------- public */
+  var api = {
+    client: sb,
+    isReady: function () { return state.ready; },
+    isLoggedIn: function () { return !!state.user; },
+    getUser: function () { return state.user; },
+    getProfile: function () { return state.profile; },
+    refreshProfile: function () {
+      if (!state.user) return Promise.resolve(null);
+      return loadProfile().then(function (p) { updateChip(); return p; });
+    },
+    openAuthModal: openAuthModal,
+    openAccountModal: openAccountModal,
+    closeModal: closeModal,
+    requireLogin: function (notice) {
+      if (state.user) return true;
+      openAuthModal("login", notice || "로그인이 필요해요. 이메일로 10초 만에 로그인해 주세요.");
+      return false;
+    },
+    toast: toast,
+    translateError: translateError,
+    fmtNum: fmtNum,
+    fmtPoints: fmtPoints,
+    dailyCheckin: function () {
+      if (!sb) return Promise.reject(new Error("not_ready"));
+      return sb.rpc("daily_checkin");
+    },
+    ledger: loadLedger,
+    reasonLabels: REASON_LABELS
+  };
+  window.BletterAuth = api;
+
+  /* ----------------------------------------------------------------- init */
+  function init() {
+    mountChip();
+    if (!sb) {
+      state.ready = true;
+      emit();
+      return;
+    }
+    sb.auth.getSession().then(function (res) {
+      var session = res && res.data ? res.data.session : null;
+      return applySession(session);
+    }).catch(function (e) {
+      pushErr(e);
+    }).then(function () {
+      state.ready = true;
+      emit();
+      try {
+        sb.auth.onAuthStateChange(function (event, session) {
+          // 콜백 안에서 다른 supabase 호출을 바로 하지 않도록 다음 틱으로 미룸
+          setTimeout(function () {
+            if (event === "SIGNED_OUT") {
+              applySession(null).then(emit);
+            } else if (session && session.user) {
+              var changed = !state.user || state.user.id !== session.user.id || event === "TOKEN_REFRESHED";
+              state.session = session;
+              state.user = session.user;
+              if (changed) {
+                loadProfile().then(function () { emit(); });
+              } else {
+                emit();
+              }
+            }
+          }, 0);
+        });
+      } catch (e) { pushErr(e); }
+    });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();

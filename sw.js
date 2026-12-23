@@ -7,7 +7,7 @@
    ========================================================= */
 "use strict";
 
-var VERSION = "bletter-v7";
+var VERSION = "bletter-v8";
 var SHELL_CACHE = VERSION + "-shell";
 var PAGE_CACHE = VERSION + "-pages";
 var DATA_CACHE = VERSION + "-data";
@@ -24,6 +24,8 @@ var PRECACHE = [
   "./manifest.json",
   "./style.css",
   "./config.js",
+  "./auth.js",
+  "./lounge.js",
   "./app.js",
   "./pwa.js",
   "./icons/icon-192.png",

@@ -72,6 +72,19 @@ window.SITE_CONFIG = {
     external: false,   // true면 새 탭으로 열고 rel="noopener noreferrer" 적용 (외부 스폰서 링크용)
     sponsored: false,  // 유료 스폰서 교체 시 true → rel에 sponsored 추가
     image: ""          // (선택) 유료 스폰서 로고·이미지 URL — 비우면 브랜드 워터마크 카드
+  },
+
+  // ── Supabase 백엔드 (공개 설정) ─────────────────────────────────
+  //   · url + publishableKey 는 브라우저에 넣어도 안전한 공개 키입니다.
+  //     (service_role / sb_secret_… 비밀키는 절대 여기에 넣지 마세요)
+  //   · oauth.google / oauth.kakao 는 Supabase Authentication → Providers 에서
+  //     각 공급자를 켜고 Client ID·Secret 을 넣은 뒤에만 true 로 바꾸면,
+  //     로그인 모달의 소셜 버튼이 즉시 실제 OAuth 로 동작합니다.
+  //     (false 인 동안에는 "연결 준비 중" 배지 + 안내 문구만 보여 줍니다)
+  supabase: {
+    url: "https://jpszwbjqcrklxsxahniy.supabase.co",
+    publishableKey: "sb_publishable_KlAGP1AVgdeSbjRz1yze-g_z57UUX7T",
+    oauth: { google: false, kakao: false }
   }
 };
 
