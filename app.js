@@ -1,7 +1,7 @@
 /* =========================================================
    브레터 (Bletter) — 크리에이터를 위한 협업·콜라보 레터 프론트엔드 (vanilla JS)
    - data/campaigns.json 하나를 불러와 클라이언트에서 즉시 검색·필터·정렬
-   - 검색 조건은 URL 쿼리로 공유 가능 (?q=파우치&ch=릴스&sort=deadline · 해외는 ?region=overseas)
+   - 검색 조건은 URL 쿼리로 공유 가능 (?q=파우치&ch=릴스&sort=deadline · 해외는 지역 필터의 '해외' 또는 ?region=해외)
    ========================================================= */
 (function () {
   "use strict";
@@ -69,7 +69,7 @@
   var TYPE_CLASS = { "방문형": "t-visit", "배송형": "t-delivery", "기자단": "t-reporter", "구매평": "t-purchase", "기타": "t-etc" };
   var CATEGORY_ORDER = ["뷰티", "패션", "맛집·카페", "헤어·뷰티샵", "숙박·여행", "건강·운동", "라이프·가전", "기타"];
   var REWARD_KIND_CLASS = { "원고료 확정": "rk-paid", "원고료 제안 가능": "rk-offer", "제공형": "rk-gift" };
-  var REGION_ORDER = ["서울", "경기", "인천", "부산", "대구", "대전", "광주", "울산", "세종", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주", "재택", "전국"];
+  var REGION_ORDER = ["서울", "경기", "인천", "부산", "대구", "대전", "광주", "울산", "세종", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주", "재택", "전국", "해외"];
   var PAGE_SIZE = 24;
   var AD_EVERY = 12;
 
@@ -90,8 +90,6 @@
     regions: new Set(),
     sources: new Set(),
     categories: new Set(),
-    paidOnly: false,     // 원고료 확정(유료) 캠페인만 보기
-    overseasOnly: false, // ✈️ 해외 캠페인만 보기 (국내 협업 필터 바의 ✈️ 해외 칩 · ?region=overseas)
     sort: "cash"         // 기본: 수익 높은순 (URL ?sort=... 로 바꿀 수 있음)
   };
 
@@ -245,6 +243,22 @@
     return false;
   }
 
+  // 페이백·구매형·구매평 판별 — 캠페인을 숨기지 않고 카드에 '페이백' 배지로만 표시한다.
+  //   · type에 '구매평'이 있으면 해당 (스타일씨·태그바이·링블·아싸뷰·리뷰웨이브 등의 구매평 유형)
+  //   · 제목·제공내역·유형에 페이백/구매형/구매 후기/환급/영수증 리뷰 등이 있을 때 해당
+  //   · '주문 후 자유 주문', '차액은 환급되지 않음', '현장 추가 결제 후 이용' 같은 오탐은 제외
+  function isPaybackCampaign(c) {
+    if (!c) return false;
+    var types = c.types || [];
+    if (types.indexOf("구매평") !== -1) return true;
+    var text = [c.title || "", c.offer || "", types.join(" ")].join(" ");
+    if (/페이백|구매평|구매형|구매\s*후기|구매후기|구매\s*후|구입\s*후|내돈내산|캐시백|payback|실구매|영수증\s*리뷰/i.test(text)) return true;
+    if (/환급/.test(text) && !/(환급\s*(?:되지|불가|안\s*됨|없)|세금\s*환급)/.test(text)) return true;
+    if (/결제\s*후[^.\n]{0,15}(?:리뷰|후기|인증|페이백|환급|캐시백)/.test(text)) return true;
+    if (/주문\s*후[^.\n]{0,12}(?:리뷰|후기|인증|구매평)/.test(text)) return true;
+    return false;
+  }
+
   /* ----------------------------------------------------------- data --- */
   function loadData() {
     return fetch(CFG.dataUrl, { cache: "no-cache" })
@@ -263,6 +277,7 @@
           var dd = ddayInfo(c);
           if (!dd) return; // 오늘 기준 마감된 캠페인은 숨김
           c._overseas = isOverseasCampaign(c);
+          c._payback = isPaybackCampaign(c);
           c._hay = buildHaystack(c);
           c._idNum = idNumber(c.id);
           ALL.push(c);
@@ -323,6 +338,7 @@
       (c.regions || []).forEach(function (v) { counts.region[v] = (counts.region[v] || 0) + 1; });
       counts.source[c.source] = (counts.source[c.source] || 0) + 1;
       if (c.category) counts.category[c.category] = (counts.category[c.category] || 0) + 1;
+      if (c._overseas) counts.region["해외"] = (counts.region["해외"] || 0) + 1; // 지역 필터 안의 '해외' 옵션
     });
   }
 
@@ -383,11 +399,6 @@
     var wrap = $("#channelFilter");
     if (!wrap) return;
     wrap.innerHTML = "";
-    // ✈️ 해외 — 국내 협업 필터 바 맨 앞, 눈에 띄는 단독 칩 (실시간 건수 배지 포함). 누르면 해외 캠페인만.
-    if (state.scope !== "global") {
-      var oc = makeOverseasChip(state.overseasOnly, overseasCount());
-      wrap.appendChild(oc);
-    }
     // [전체] — 채널 필터를 하나도 고르지 않았을 때 활성. 누르면 채널 선택을 모두 해제한다.
     var all = makeChip("", "전체", scopeBase().length, state.channels.size === 0);
     all.classList.add("chip-all");
@@ -423,29 +434,8 @@
     return b;
   }
 
-  // ✈️ 해외 칩
-  function overseasCount() {
-    return scopeBase().filter(function (c) { return c._overseas; }).length;
-  }
-  function makeOverseasChip(active, count) {
-    var b = document.createElement("button");
-    b.type = "button";
-    b.id = "overseasChip";
-    b.className = "chip chip-overseas";
-    b.dataset.overseas = "1";
-    b.setAttribute("aria-pressed", active ? "true" : "false");
-    b.title = "해외 여행지·해외 서비스·해외 배송 캠페인만 보기";
-    b.innerHTML = '✈️ 해외 <span class="count" id="overseasCount">' + fmt(count) + "</span>";
-    b.classList.toggle("is-zero", count === 0);
-    return b;
-  }
-
   function syncChipStates() {
     $$(".chip", $("#channelFilter")).forEach(function (b) {
-      if (b.dataset.overseas === "1") {
-        b.setAttribute("aria-pressed", state.overseasOnly ? "true" : "false");
-        return;
-      }
       var on = b.dataset.all === "1" ? state.channels.size === 0 : state.channels.has(b.dataset.value);
       b.setAttribute("aria-pressed", on ? "true" : "false");
     });
@@ -458,15 +448,13 @@
         b.setAttribute("aria-pressed", pair[1].has(b.dataset.value) ? "true" : "false");
       });
     });
-    var paidToggle = $("#paidToggle");
-    if (paidToggle) paidToggle.setAttribute("aria-pressed", state.paidOnly ? "true" : "false");
   }
 
   // 필터 칩 숫자(facet counts): 자기 그룹의 선택만 빼고 나머지 현재 조건(검색어·뷰·다른 필터)을
   // 모두 적용한 실제 결과 건수. 클릭했을 때 나오는 결과 수와 100% 일치한다.
   function applyFacetCounts() {
     var base = scopeBase();
-    var facets = { channel: {}, type: {}, region: {}, source: {}, category: {}, paid: 0, channelAll: 0, overseas: 0 };
+    var facets = { channel: {}, type: {}, region: {}, source: {}, category: {}, channelAll: 0 };
     // 칩으로 존재하는 모든 지역 값 (스코프 전체 기준)
     var regionChipValues = Object.keys(counts.region || {});
     state.regions.forEach(function (r) { if (regionChipValues.indexOf(r) === -1) regionChipValues.push(r); });
@@ -482,15 +470,12 @@
         regionChipValues.forEach(function (r) { if (regionMatches(c, r)) facets.region[r] = (facets.region[r] || 0) + 1; });
       }
       if (matches(c, "sources") && c.source) facets.source[c.source] = (facets.source[c.source] || 0) + 1;
-      if (matches(c, "paidOnly") && c.rewardKind === "원고료 확정") facets.paid++;
-      if (matches(c, "overseas") && c._overseas) facets.overseas++;
     });
 
     function setCounts(wrapSel, map, allVal) {
       var wrap = $(wrapSel);
       if (!wrap) return;
       $$(".chip", wrap).forEach(function (b) {
-        if (b.dataset.overseas === "1") return; // ✈️ 해외 칩은 아래에서 따로 갱신
         var n = b.dataset.all === "1" ? allVal : (map[b.dataset.value] || 0);
         var cEl = $(".count", b);
         if (cEl) cEl.textContent = fmt(n);
@@ -502,20 +487,6 @@
     setCounts("#typeFilter", facets.type);
     setCounts("#regionFilter", facets.region);
     setCounts("#siteFilter", facets.source);
-
-    var overseasChip = $("#overseasChip");
-    if (overseasChip) {
-      var ovCount = $("#overseasCount");
-      if (ovCount) ovCount.textContent = fmt(facets.overseas);
-      overseasChip.classList.toggle("is-zero", facets.overseas === 0);
-    }
-
-    var paidToggle = $("#paidToggle");
-    if (paidToggle) {
-      var pc = $("#paidCount");
-      if (pc) pc.textContent = fmt(facets.paid);
-      paidToggle.classList.toggle("is-zero", facets.paid === 0);
-    }
   }
 
   /* ---------------------------------------------------- URL <-> state */
@@ -530,8 +501,6 @@
     $("#sortSelect").value = state.sort;
     var view = p.get("view");
     state.scope = (view === "global") ? "global" : "domestic";
-    state.paidOnly = p.get("paid") === "1";
-    state.overseasOnly = false;
     ["ch", "type", "region", "site", "cat"].forEach(function (key) {
       var raw = p.get(key);
       if (!raw) return;
@@ -541,7 +510,7 @@
           var norm = normalizeChannel(v);
           if (norm) set.add(norm);
         } else if (key === "region" && (v === "overseas" || v === "해외" || v === "✈️ 해외")) {
-          state.overseasOnly = true; // ?region=overseas → ✈️ 해외 필터 켜짐
+          set.add("해외"); // 기존 ?region=overseas 링크 호환 — 지역 필터의 '해외' 선택
         } else {
           set.add(v);
         }
@@ -556,12 +525,8 @@
     if (state.channels.size) p.set("ch", Array.from(state.channels).join(","));
     if (state.categories.size) p.set("cat", Array.from(state.categories).join(","));
     if (state.types.size) p.set("type", Array.from(state.types).join(","));
-    var regionTokens = [];
-    if (state.overseasOnly) regionTokens.push("overseas");
-    state.regions.forEach(function (v) { regionTokens.push(v); });
-    if (regionTokens.length) p.set("region", regionTokens.join(","));
+    if (state.regions.size) p.set("region", Array.from(state.regions).join(","));
     if (state.sources.size) p.set("site", Array.from(state.sources).join(","));
-    if (state.paidOnly) p.set("paid", "1");
     if (state.sort && state.sort !== "cash") p.set("sort", state.sort);
     var qs = p.toString();
     var newUrl = location.pathname + (qs ? "?" + qs : "") + location.hash;
@@ -570,6 +535,7 @@
 
   /* ---------------------------------------------------------- filter */
   function regionMatches(item, r) {
+    if (r === "해외") return !!item._overseas; // 지역 필터의 '해외' 옵션 = 해외 캠페인
     var regs = item.regions || [];
     if (regs.indexOf(r) !== -1) return true;
     if (r !== "전국" && r !== "재택" && regs.indexOf("전국") !== -1) return true;
@@ -617,7 +583,7 @@
     return qTokenCache.groups;
   }
 
-  // skip: facet 계산할 때 자기 자신 그룹의 선택을 빼기 위한 키("channels"·"types"·"categories"·"regions"·"sources"·"paidOnly"·"overseas")
+  // skip: facet 계산할 때 자기 자신 그룹의 선택을 빼기 위한 키("channels"·"types"·"categories"·"regions"·"sources")
   function matches(item, skip) {
     if (state.q) {
       var groups = queryGroups();
@@ -643,9 +609,7 @@
     }
     if (skip !== "categories" && state.categories.size && !state.categories.has(item.category || "기타")) return false;
     if (skip !== "regions" && !selectedRegionMatch(item)) return false;
-    if (skip !== "overseas" && state.overseasOnly && !item._overseas) return false;
     if (skip !== "sources" && state.sources.size && !state.sources.has(item.source)) return false;
-    if (skip !== "paidOnly" && state.paidOnly && item.rewardKind !== "원고료 확정") return false;
     return true;
   }
 
@@ -741,8 +705,6 @@
       wrap.appendChild(chip);
     }
     if (state.q) add('검색어 "' + state.q + '"', "q", "");
-    if (state.overseasOnly) add("지역: ✈️ 해외", "overseas", "1");
-    if (state.paidOnly) add("수익 확정만", "paidOnly", "1");
     state.channels.forEach(function (v) { add("채널: " + channelLabel(v), "channels", v); });
     state.categories.forEach(function (v) { add("카테고리: " + v, "categories", v); });
     state.types.forEach(function (v) { add("유형: " + v, "types", v); });
@@ -751,7 +713,7 @@
   }
 
   function updateFilterToggleCount() {
-    var n = state.channels.size + state.types.size + state.regions.size + state.sources.size + state.categories.size + (state.paidOnly ? 1 : 0) + (state.overseasOnly ? 1 : 0);
+    var n = state.channels.size + state.types.size + state.regions.size + state.sources.size + state.categories.size;
     var map = [["categories", state.categories], ["types", state.types], ["regions", state.regions], ["sources", state.sources]];
     map.forEach(function (pair) {
       var el = $('.fdrop-count[data-count="' + pair[0] + '"]');
@@ -897,6 +859,16 @@
       applyEl.setAttribute("aria-label", item.title + " 원본 사이트에서 지원하기");
     } else {
       applyEl.style.display = "none";
+    }
+
+    // 결제 후 리뷰(페이백·구매형·구매평) 캠페인 — 삭제·숨김 없이 썸네일 좌상단에 차분한 '페이백' 배지
+    if (item._payback) {
+      var pb = document.createElement("span");
+      pb.className = "thumb-badge thumb-payback";
+      pb.textContent = "페이백";
+      pb.title = "결제 후 리뷰(페이백·구매형·구매평) 캠페인";
+      thumb.appendChild(pb);
+      node.dataset.payback = "1";
     }
 
     return node;
@@ -1128,11 +1100,6 @@
     wrap.addEventListener("click", function (e) {
       var chip = e.target.closest(".chip");
       if (!chip) return;
-      if (chip.dataset.overseas === "1") {
-        state.overseasOnly = !state.overseasOnly; // ✈️ 해외 토글 — 채널 선택과 따로 동작
-        apply();
-        return;
-      }
       var set = state[setKey];
       if (chip.dataset.all === "1") { set.clear(); apply(); return; }
       var val = chip.dataset.value;
@@ -1183,20 +1150,12 @@
     bindFilterWrap("#regionFilter", "regions");
     bindFilterWrap("#siteFilter", "sources");
 
-    var paidToggle = $("#paidToggle");
-    if (paidToggle) {
-      paidToggle.addEventListener("click", function () {
-        state.paidOnly = !state.paidOnly;
-        apply();
-      });
-    }
-
     $$(".scope-tab").forEach(function (b) {
       b.addEventListener("click", function () {
         var sc = b.dataset.scope;
         if (!sc || sc === state.scope) return;
         state.scope = sc;
-        state.overseasOnly = false; // ✈️ 해외 칩은 국내 협업 필터 바 전용 — 범위를 바꾸면 해제
+        state.regions.delete("해외"); // 지역 '해외' 옵션은 국내 협업(해외 캠페인) 전용 — 범위를 바꾸면 해제
         rendered = 0;
         applyScopeUI();
         computeCounts();
@@ -1213,8 +1172,6 @@
     function resetAll() {
       state.q = "";
       state.channels.clear(); state.types.clear(); state.regions.clear(); state.sources.clear(); state.categories.clear();
-      state.paidOnly = false;
-      state.overseasOnly = false;
       searchInput.value = "";
       $("#sortSelect").value = state.sort = "cash"; // 기본 정렬: 수익 높은순
       apply();
@@ -1232,8 +1189,6 @@
       if (!btn) return;
       var g = btn.dataset.group, v = btn.dataset.value;
       if (g === "q") { state.q = ""; searchInput.value = ""; }
-      else if (g === "paidOnly") { state.paidOnly = false; }
-      else if (g === "overseas") { state.overseasOnly = false; }
       else if (state[g]) state[g].delete(v);
       apply();
     });

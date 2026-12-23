@@ -186,26 +186,6 @@ ul { margin: 0; padding: 0; list-style: none; }
 /* 상단 칩 줄은 시안처럼 텍스트만 깔끔하게 (숫자는 드롭다운 패널에서만 표시) */
 .filterbar-scroll .chip .count { display: none; }
 
-/* ✈️ 해외 칩 — 필터 바 맨 앞, 검정 칩 + 버터옐로 건수 배지(상단 칩 줄에서도 숫자 항상 표시) */
-.chip.chip-overseas {
-  gap: 5px; padding: 0 13px; border-color: var(--ink); background: var(--ink); color: #fff; font-weight: 700;
-}
-.chip.chip-overseas:hover { border-color: #27272A; background: #27272A; color: #fff; }
-.chip.chip-overseas .count,
-.filterbar-scroll .chip.chip-overseas .count {
-  display: inline-grid; place-items: center; min-width: 18px; height: 17px; padding: 0 5px;
-  border-radius: var(--pill); background: var(--butter-200); color: var(--ink);
-  font-size: 10.5px; font-weight: 800; letter-spacing: 0;
-}
-.chip.chip-overseas[aria-pressed="true"] { border-color: var(--butter-300); background: var(--butter-200); color: var(--ink); }
-.chip.chip-overseas[aria-pressed="true"]:hover { border-color: #FFE461; background: #FFE461; }
-.chip.chip-overseas[aria-pressed="true"] .count,
-.filterbar-scroll .chip.chip-overseas[aria-pressed="true"] .count { background: var(--ink); color: var(--butter-200); }
-.chip.chip-overseas.is-zero:not([aria-pressed="true"]) { opacity: .55; }
-@media (max-width: 640px) {
-  .chip.chip-overseas { padding: 0 11px; }
-}
-
 .filterbar-tools { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
 .fdrop { position: relative; }
 .fdrop > summary {
@@ -335,6 +315,14 @@ html:not(.ads-on) .ad-slot { display: none; }
   background: rgba(255, 255, 255, .9); color: var(--ink-2);
   font-family: var(--font); font-weight: 600; font-size: 11px; padding: 0 8px;
   -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+}
+
+.thumb-badge.thumb-payback {
+  top: 10px; right: auto; bottom: auto; left: 10px;
+  height: 22px; padding: 0 8px;
+  background: rgba(24, 24, 27, .82); color: #fff;
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  font-size: 11px; font-weight: 700; letter-spacing: .01em;
 }
 
 .card-body { display: flex; flex-direction: column; flex: 1; min-width: 0; padding: 15px 16px 14px; }
@@ -755,6 +743,7 @@ html:not(.ads-on) .ad-slot { display: none; }
   .thumb-fallback { font-size: 20px; }
   .thumb-badge { bottom: 8px; height: 23px; font-size: 11px; border-radius: 5px; padding: 0 7px; }
   .thumb-dday { left: 8px; }
+  .thumb-badge.thumb-payback { top: 8px; left: 8px; }
   .thumb-reward { right: 8px; font-size: 11px; padding: 0 8px; }
   .thumb-reward.thumb-source { font-size: 10px; }
   .card-body { padding: 10px 11px 12px; }
