@@ -512,6 +512,7 @@
     if (state.regions.size) p.set("region", Array.from(state.regions).join(","));
     if (state.sources.size) p.set("site", Array.from(state.sources).join(","));
     if (state.sort && state.sort !== "cash") p.set("sort", state.sort);
+    if (window.BletterI18n && window.BletterI18n.getLang && window.BletterI18n.getLang() !== "ko") p.set("lang", window.BletterI18n.getLang());
     var qs = p.toString();
     var newUrl = location.pathname + (qs ? "?" + qs : "") + location.hash;
     try { history.replaceState(null, "", newUrl); } catch (e) { /* file:// 등 */ }

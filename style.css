@@ -2342,3 +2342,89 @@ body.chat-open { overflow: hidden; }
   .header-chat-btn .chat-badge,
   .auth-chip .auth-chip-badge { top: -5px; right: -5px; min-width: 15px; height: 15px; padding: 0 3px; font-size: 9px; }
 }
+
+/* ═════════════════════════════════════════════════════════════
+   4개국어 i18n (i18n.js) — 0원 자체 번역 · 언어 선택기 · 자동 번역 안내 바
+   ═════════════════════════════════════════════════════════════ */
+
+/* 상단 1줄 안내 바 (한국어가 아닌 언어일 때만 표시) */
+.i18n-bar {
+  display: none;
+  background: #FAFAFA;
+  border-bottom: 1px solid var(--card-line);
+  color: var(--ink-2);
+}
+html[data-lang]:not([data-lang="ko"]) .i18n-bar { display: block; }
+.i18n-bar-inner {
+  display: flex; align-items: center; justify-content: center;
+  height: 32px; padding: 0 16px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 11.5px; font-weight: 600; letter-spacing: -.01em;
+}
+.i18n-bar-text { color: var(--ink-2); flex: none; }
+.i18n-bar-link {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  color: var(--ink); font-weight: 800; text-decoration: underline;
+  text-underline-offset: 2px; white-space: nowrap;
+}
+.i18n-bar-link:hover { color: var(--ink); }
+
+/* 헤더 언어 선택기 (지구본 + 현재 언어 자국어 표기) */
+.lang-drop { position: relative; flex: none; }
+.lang-drop > summary {
+  list-style: none; display: inline-flex; align-items: center; gap: 4px;
+  height: 30px; padding: 0 8px 0 9px; margin: 0;
+  border: 1px solid var(--line-strong); border-radius: var(--pill); background: #fff; color: var(--ink);
+  font-family: inherit; font-size: 11px; font-weight: 700; letter-spacing: -.01em; line-height: 1;
+  white-space: nowrap; cursor: pointer; user-select: none;
+  transition: background .14s, border-color .14s;
+}
+.lang-drop > summary::-webkit-details-marker { display: none; }
+.lang-drop > summary:hover { border-color: var(--ink); background: var(--bg-soft); }
+.lang-drop > summary svg { display: block; flex: none; color: var(--ink); }
+.lang-cur { display: inline-block; max-width: 62px; overflow: hidden; text-overflow: ellipsis; }
+.lang-caret { font-family: var(--font-en); font-size: 8px; color: var(--muted); transform: translateY(1px); }
+
+.lang-panel {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 90;
+  display: flex; flex-direction: column; gap: 2px;
+  min-width: 132px; padding: 5px;
+  background: #fff; border: 1px solid var(--line-strong); border-radius: 11px;
+  box-shadow: 0 12px 30px rgba(24, 24, 27, .14);
+}
+.lang-opt {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink);
+  font-family: inherit; font-size: 12.5px; font-weight: 600; letter-spacing: -.01em; text-align: left;
+  white-space: nowrap; cursor: pointer; transition: background .12s;
+}
+.lang-opt:hover { background: var(--bg-soft); }
+.lang-opt.is-active { background: var(--butter-100); font-weight: 800; }
+.lang-opt-check { font-family: var(--font-en); font-size: 11px; font-weight: 800; color: var(--ink); }
+
+/* 푸터 '브레터' 보조 표기 — 한국어 외 언어에서는 숨김 (Bletter 만) */
+html[data-lang]:not([data-lang="ko"]) .footer-ko { display: none; }
+
+@media (max-width: 720px) {
+  .i18n-bar-inner { height: 30px; padding: 0 16px; font-size: 10.5px; gap: 0; }
+  .lang-drop > summary { height: 25px; padding: 0 6px 0 7px; gap: 3px; font-size: 10px; }
+  .lang-drop > summary svg { width: 11px; height: 11px; }
+  .lang-cur { max-width: 46px; }
+  .lang-caret { font-size: 7px; }
+  .lang-panel { top: calc(100% + 5px); min-width: 124px; padding: 4px; border-radius: 10px; }
+  .lang-opt { padding: 8px 9px; font-size: 12px; }
+
+  /* 비한국어 라벨(Campaigns · Lounge · Log in …)이 길어져도 390px 헤더 1줄 유지 */
+  html[data-lang]:not([data-lang="ko"]) .header-nav { gap: 5px; }
+  html[data-lang]:not([data-lang="ko"]) .header-nav .nav-link { font-size: 12px; letter-spacing: -.03em; }
+  html[data-lang="en"] .header-nav .nav-link { font-size: 11.5px; }
+  html[data-lang]:not([data-lang="ko"]) .auth-chip { padding: 0 5px; font-size: 9.5px; }
+  html[data-lang="zh"] .lang-cur { max-width: 30px; }
+  html[data-lang="ja"] .lang-cur { max-width: 40px; }
+}
+@media (max-width: 380px) {
+  html[data-lang]:not([data-lang="ko"]) .header-nav { gap: 3px; }
+  html[data-lang]:not([data-lang="ko"]) .header-nav .nav-link { font-size: 11px; }
+  html[data-lang="en"] .header-nav .nav-link { font-size: 10.5px; }
+  .lang-drop > summary { padding: 0 5px 0 6px; }
+}

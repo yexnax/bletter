@@ -7,7 +7,7 @@
    ========================================================= */
 "use strict";
 
-var VERSION = "bletter-v28";
+var VERSION = "bletter-v29";
 var SHELL_CACHE = VERSION + "-shell";
 var PAGE_CACHE = VERSION + "-pages";
 var DATA_CACHE = VERSION + "-data";
@@ -27,6 +27,7 @@ var PRECACHE = [
   "./supabase-config.js",
   "./auth.js",
   "./chat.js",
+  "./i18n.js",
   "./lounge.js",
   "./app.js",
   "./pwa.js",
