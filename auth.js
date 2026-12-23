@@ -43,7 +43,8 @@
     profile: null,
     session: null,
     ready: false,
-    referralChecked: false
+    referralChecked: false,
+    chatUnread: 0
   };
 
   var PENDING_REF_KEY = "bletter_pending_ref";
@@ -141,6 +142,7 @@
     state.referralChecked = false;
     if (!state.user) {
       state.profile = null;
+      state.chatUnread = 0;
       return Promise.resolve(null);
     }
     return loadProfile().then(function (profile) {
@@ -206,20 +208,45 @@
       var p = state.profile || {};
       var nick = p.nickname || (state.user.email ? state.user.email.split("@")[0] : "회원");
       var pts = fmtPoints(p.points || 0);
+      var unread = Number(state.chatUnread || 0);
       chipEl.classList.add("is-logged-in");
-      chipEl.setAttribute("aria-label", nick + " 님의 계정 · " + pts + " · 계정 열기");
-      chipEl.title = nick + " · " + pts;
+      chipEl.setAttribute("aria-label", nick + " 님의 계정 · " + pts + (unread > 0 ? " · 안 읽은 메시지 " + unread + "개" : "") + " · 계정 열기");
+      chipEl.title = nick + " · " + pts + (unread > 0 ? " · 새 메시지 " + unread + "개" : "");
       chipEl.innerHTML =
         '<span class="auth-chip-dot" aria-hidden="true"></span>' +
         '<span class="auth-chip-name">' + esc(nick) + '</span>' +
         '<span class="auth-chip-sep" aria-hidden="true"> · </span>' +
-        '<span class="auth-chip-pts">' + esc(pts) + "</span>";
+        '<span class="auth-chip-pts">' + esc(pts) + "</span>" +
+        (unread > 0 ? '<span class="chat-badge auth-chip-badge" aria-hidden="true">' + esc(unread > 99 ? "99+" : String(unread)) + "</span>" : "");
     } else {
       chipEl.classList.remove("is-logged-in");
       chipEl.setAttribute("aria-label", "로그인 또는 회원가입");
       chipEl.removeAttribute("title");
       chipEl.innerHTML = "로그인";
     }
+  }
+
+  /* ------------------------------------------- 1:1 채팅 안 읽음 배지 */
+  function updateAccountChatBadge() {
+    var btn = $("#accountChatBtn");
+    if (!btn) return;
+    var n = Number(state.chatUnread || 0);
+    var b = $("#accountChatBadge", btn);
+    if (b) {
+      if (n > 0) { b.hidden = false; b.textContent = n > 99 ? "99+" : String(n); }
+      else { b.hidden = true; b.textContent = "0"; }
+    }
+    var sub = btn.querySelector(".account-chat-text small");
+    if (sub) sub.textContent = n > 0 ? "새 메시지 " + n + "개를 확인해 보세요" : "라운지에서 온 새 메시지를 여기서 바로 확인해요";
+    btn.setAttribute("aria-label", "1:1 채팅 열기" + (n > 0 ? " · 안 읽은 메시지 " + n + "개" : ""));
+  }
+
+  function setChatUnread(n) {
+    var v = Math.max(0, Number(n) || 0);
+    if (v === state.chatUnread) return;
+    state.chatUnread = v;
+    updateChip();
+    updateAccountChatBadge();
   }
 
   /* --------------------------------------------------------- modal infra */
@@ -524,6 +551,7 @@
     var nick = p.nickname || "크리에이터";
     var email = state.user && state.user.email ? state.user.email : "";
     var initial = nick.slice(0, 1).toUpperCase();
+    var unread = Number(state.chatUnread || 0);
     return (
       '<div class="modal account-modal" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle" tabindex="-1">' +
         '<button type="button" class="modal-close" data-auth-close aria-label="닫기">×</button>' +
@@ -540,6 +568,15 @@
             '<div class="account-stat"><span>브레터 포인트</span><strong id="accountPoints">' + esc(fmtPoints(p.points || 0)) + "</strong></div>" +
             '<div class="account-stat"><span>연속 출석</span><strong id="accountStreak">' + esc((p.streak_count || 0) + "일") + "</strong></div>" +
           "</div>" +
+          '<button type="button" class="account-chat" id="accountChatBtn" aria-label="1:1 채팅 열기' + (unread > 0 ? " · 안 읽은 메시지 " + unread + "개" : "") + '">' +
+            '<span class="account-chat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>' +
+            '<span class="account-chat-text">' +
+              '<strong>1:1 채팅</strong>' +
+              '<small>' + (unread > 0 ? "새 메시지 " + unread + "개를 확인해 보세요" : "라운지에서 온 새 메시지를 여기서 바로 확인해요") + '</small>' +
+            '</span>' +
+            '<span class="chat-badge account-chat-badge" id="accountChatBadge"' + (unread > 0 ? "" : " hidden") + '>' + (unread > 99 ? "99+" : String(unread || 0)) + '</span>' +
+            '<span class="account-chat-arrow" aria-hidden="true">→</span>' +
+          '</button>' +
           '<button type="button" class="account-checkin" id="accountCheckinBtn">오늘의 레터 열기 <span aria-hidden="true">→</span></button>' +
           '<div class="account-nick">' +
             '<label class="account-nick-label" for="accountNickInput">닉네임 변경</label>' +
@@ -619,6 +656,24 @@
     });
 
     loadLedger();
+
+    // 마이페이지 안 [1:1 채팅] — 누르면 계정 모달을 닫고 바로 채팅 드로어를 엽니다.
+    var chatBtn = $("#accountChatBtn");
+    if (chatBtn) {
+      chatBtn.addEventListener("click", function () {
+        closeModal();
+        var C = window.BletterChat;
+        if (C && typeof C.open === "function") {
+          setTimeout(function () { C.open(); }, 0);
+        } else {
+          location.href = "./lounge.html";
+        }
+      });
+    }
+    // 계정 모달을 열 때 안 읽은 메시지를 한 번 더 최신으로 맞춥니다.
+    if (window.BletterChat && typeof window.BletterChat.refreshUnread === "function") {
+      try { window.BletterChat.refreshUnread(); } catch (e) { /* noop */ }
+    }
 
     var checkin = $("#accountCheckinBtn");
     if (checkin) {
@@ -715,6 +770,8 @@
     translateError: translateError,
     fmtNum: fmtNum,
     fmtPoints: fmtPoints,
+    setChatUnread: setChatUnread,
+    getChatUnread: function () { return state.chatUnread; },
     dailyCheckin: function () {
       if (!sb) return Promise.reject(new Error("not_ready"));
       return sb.rpc("daily_checkin");

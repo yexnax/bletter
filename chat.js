@@ -30,7 +30,17 @@
     var msg = e && e.message ? e.message : String(e || "");
     if (msg && window.__APP_ERRORS__) window.__APP_ERRORS__.push(msg);
   }
+  function clearToastClick() {
+    var el = $("#authToast");
+    if (!el) return;
+    el.classList.remove("is-clickable");
+    el.onclick = null;
+    el.onkeydown = null;
+    el.removeAttribute("tabindex");
+    el.removeAttribute("title");
+  }
   function toast(msg) {
+    clearToastClick();
     var A = window.BletterAuth;
     if (A && A.toast) { A.toast(msg); return; }
     var el = $("#authToast");
@@ -46,6 +56,31 @@
     el.classList.add("is-show");
     clearTimeout(toast._t);
     toast._t = setTimeout(function () { el.classList.remove("is-show"); }, 2600);
+  }
+  // 새 메시지 토스트 — 누르면 그 자리에서 해당 1:1 채팅방 드로어를 엽니다.
+  function toastOpenChat(msg, roomId) {
+    toast(msg);
+    var el = $("#authToast");
+    if (!el) return;
+    el.classList.add("is-clickable");
+    el.setAttribute("tabindex", "0");
+    el.setAttribute("title", "눌러서 1:1 채팅 열기");
+    var done = function () {
+      clearTimeout(toastOpenChat._t);
+      clearToastClick();
+    };
+    var go = function (e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      done();
+      el.classList.remove("is-show");
+      open({ roomId: roomId });
+    };
+    el.onclick = go;
+    el.onkeydown = function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(e); }
+    };
+    clearTimeout(toastOpenChat._t);
+    toastOpenChat._t = setTimeout(function () { clearToastClick(); }, 2600);
   }
   function fmtTime(iso) {
     try {
@@ -160,7 +195,7 @@
   function renderUnreadBadges(total) {
     state.unreadTotal = Number(total || 0);
     var n = state.unreadTotal;
-    $$("[data-open-chat]").forEach(function (btn) {
+    $$("[data-open-chat], #headerChatBtn").forEach(function (btn) {
       var b = btn.querySelector(".chat-badge");
       if (n > 0) {
         if (!b) {
@@ -173,7 +208,15 @@
       } else if (b) {
         b.remove();
       }
+      if (btn.id === "headerChatBtn") {
+        btn.setAttribute("aria-label", "1:1 채팅 열기" + (n > 0 ? " · 안 읽은 메시지 " + n + "개" : ""));
+      }
     });
+    // 헤더 내 계정 칩 · 마이페이지(계정 모달) 안 1:1 채팅 버튼에도 같은 숫자 배지 동기화
+    var A = window.BletterAuth;
+    if (A && typeof A.setChatUnread === "function") {
+      try { A.setChatUnread(n); } catch (e) { /* noop */ }
+    }
   }
 
   function refreshUnread() {
@@ -231,7 +274,7 @@
     var senderId = m.sender_id;
     var known = state.profiles[senderId];
     function show(name) {
-      toast("새 메시지" + (name ? " · " + name : "") + ": " + preview);
+      toastOpenChat("새 메시지" + (name ? " · " + name : "") + ": " + preview, m.room_id);
       showBrowserNotification(name || "브레터", preview, m.room_id);
     }
     if (known && known.nickname) { show(known.nickname); return; }
@@ -270,7 +313,26 @@
     renderUnreadBadges(0);
   }
 
+  // 전 페이지 헤더 우측(내 계정 버튼 바로 왼쪽)에 미니멀한 1:1 채팅 버튼을 붙입니다.
+  function mountHeaderChatBtn() {
+    if ($("#headerChatBtn")) return;
+    var nav = $(".header-nav");
+    if (!nav) return;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "headerChatBtn";
+    btn.className = "header-chat-btn";
+    btn.setAttribute("aria-label", "1:1 채팅 열기");
+    btn.setAttribute("title", "1:1 채팅");
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+    btn.addEventListener("click", function () { open(); });
+    var chip = $("#authChip");
+    if (chip && chip.parentNode === nav) nav.insertBefore(btn, chip);
+    else nav.appendChild(btn);
+  }
+
   function bootAuthWatch() {
+    mountHeaderChatBtn();
     document.addEventListener("bletter-auth", function (e) {
       var d = (e && e.detail) || {};
       if (d.loggedIn) setTimeout(startGlobalWatch, 0);
@@ -278,9 +340,24 @@
     });
     var A = window.BletterAuth;
     if (A && A.isLoggedIn && A.isLoggedIn()) setTimeout(startGlobalWatch, 0);
+    // 정적 페이지에서 auth.js 세션 준비가 늦게 끝나는 경우를 대비해 몇 번 더 확인 (startGlobalWatch 는 중복 실행 안 됨)
+    [400, 1200, 2500].forEach(function (ms) {
+      setTimeout(function () {
+        var B = window.BletterAuth;
+        if (B && B.isLoggedIn && B.isLoggedIn()) startGlobalWatch();
+      }, ms);
+    });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootAuthWatch);
   else bootAuthWatch();
+
+  // 다른 탭/앱에서 읽거나 새 메시지가 쌓인 상태를 탭에 돌아올 때 다시 반영
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && state.globalChannel) refreshUnread();
+  });
+  window.addEventListener("focus", function () {
+    if (state.globalChannel) refreshUnread();
+  });
 
   function ensureDrawer() {
     if (drawerEl) return;
@@ -847,6 +924,7 @@
     close: close,
     enablePush: enablePush,
     notifySoon: notifySoon,
+    refreshUnread: refreshUnread,
     SOON_MSG: SOON_MSG,
     openDrawer: open
   };

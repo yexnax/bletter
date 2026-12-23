@@ -7,7 +7,7 @@
    ========================================================= */
 "use strict";
 
-var VERSION = "bletter-v25";
+var VERSION = "bletter-v26";
 var SHELL_CACHE = VERSION + "-shell";
 var PAGE_CACHE = VERSION + "-pages";
 var DATA_CACHE = VERSION + "-data";
@@ -149,6 +149,12 @@ self.addEventListener("notificationclick", function (event) {
         if (!sameOrigin) continue;
         if (client.url.indexOf("/lounge.html") !== -1) {
           if (client.postMessage) client.postMessage({ type: "OPEN_CHAT", roomId: roomId, url: targetUrl });
+          if (client.focus) return client.focus();
+          return client;
+        }
+        // 라운지가 아닌 다른 페이지(메인·가이드 등)를 보고 있어도 그 자리에서 채팅 드로어를 엽니다.
+        if (client.url.indexOf("/sw.js") === -1 && client.postMessage) {
+          client.postMessage({ type: "OPEN_CHAT", roomId: roomId, url: targetUrl });
           if (client.focus) return client.focus();
           return client;
         }

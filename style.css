@@ -2259,3 +2259,53 @@ body.chat-open { overflow: hidden; }
   .detail-together-grid > div { grid-template-columns: 88px minmax(0, 1fr); }
   .write-paymode { grid-template-columns: 1fr; }
 }
+
+/* ═════════════════════════════════════════════════════════════
+   전 페이지 1:1 채팅 · 안 읽음 배지 (chat.js + auth.js)
+   - 헤더 우측 미니 채팅 버튼 · 내 계정 칩 모서리 배지 · 마이페이지 1:1 채팅 버튼
+   ═════════════════════════════════════════════════════════════ */
+.auth-chip { position: relative; }
+
+.header-chat-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; flex: none; padding: 0; margin: 0;
+  border: 1px solid var(--line-strong); border-radius: 50%; background: #fff; color: var(--ink);
+  cursor: pointer; transition: background .14s, border-color .14s;
+}
+.header-chat-btn:hover { border-color: var(--ink); background: var(--bg-soft); }
+.header-chat-btn svg { display: block; color: var(--ink); }
+.header-chat-btn .chat-badge,
+.auth-chip .auth-chip-badge {
+  position: absolute; top: -6px; right: -6px; display: inline-grid; place-items: center;
+  min-width: 17px; height: 17px; padding: 0 4px; border-radius: var(--pill);
+  background: var(--butter-200); border: 1.5px solid #fff; box-shadow: 0 0 0 1px var(--ink);
+  color: var(--ink); font-family: var(--font-en); font-size: 9.5px; font-weight: 700; line-height: 1;
+  pointer-events: none;
+}
+
+.account-chat {
+  display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 12px; padding: 11px 12px;
+  border: 1px solid var(--ink); border-radius: 11px; background: var(--butter-100); color: var(--ink);
+  font-family: inherit; text-align: left; cursor: pointer; transition: background .14s;
+}
+.account-chat:hover { background: var(--butter-200); }
+.account-chat-icon {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: var(--butter-200);
+}
+.account-chat-icon svg { display: block; }
+.account-chat-text { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; }
+.account-chat-text strong { font-size: 13.5px; font-weight: 800; letter-spacing: -.02em; }
+.account-chat-text small { font-size: 11px; font-weight: 600; color: var(--ink-2); line-height: 1.4; }
+.account-chat-badge { min-width: 20px; height: 20px; padding: 0 6px; font-size: 11px; }
+.account-chat-arrow { flex: none; font-family: var(--font-en); font-size: 14px; font-weight: 700; color: var(--ink); }
+
+.auth-toast.is-clickable { pointer-events: auto; cursor: pointer; }
+.auth-toast.is-clickable::after { content: " →"; font-family: var(--font-en); color: var(--butter-200); }
+
+@media (max-width: 720px) {
+  .header-chat-btn { width: 26px; height: 26px; }
+  .header-chat-btn svg { width: 13px; height: 13px; }
+  .header-chat-btn .chat-badge,
+  .auth-chip .auth-chip-badge { top: -5px; right: -5px; min-width: 15px; height: 15px; padding: 0 3px; font-size: 9px; }
+}
