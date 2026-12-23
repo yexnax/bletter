@@ -1205,7 +1205,7 @@ body.modal-open { overflow: hidden; }
   .brand-word { font-size: 17px; }
 }
 
-/* ───────────── 라운지 (lounge.html) — 동행·교환 · 브레터 포인트 ───────────── */
+/* ───────────── 라운지 (lounge.html) — 동행·촬영 · 교환·쉐어 · 브레터 포인트 ───────────── */
 .lounge-doc { background: var(--bg); }
 .lounge-main { padding-bottom: 8px; }
 .lounge-hero { padding: 78px 0 26px; }
@@ -1891,7 +1891,7 @@ body.modal-open { overflow: hidden; }
 }
 
 /* ═════════════════════════════════════════════════════════════
-   라운지 v3 — 1:1 채팅(진입 버튼 · 드로어) · 물물교환 사진 첨부
+   라운지 v3 — 1:1 채팅(진입 버튼 · 드로어) · 교환·쉐어 사진 첨부
    ═════════════════════════════════════════════════════════════ */
 
 /* 히어로/게시판 1:1 채팅 버튼 */
@@ -1925,7 +1925,7 @@ body.modal-open { overflow: hidden; }
 .chat-fab:hover { background: #27272A; transform: translateY(-1px); }
 .chat-fab:active { transform: translateY(0); }
 
-/* 글쓰기 — 물물교환 사진 첨부 */
+/* 글쓰기 — 교환·쉐어 사진 첨부 */
 .write-images { display: grid; gap: 8px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
 .write-images-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .write-images-title { font-size: 11.5px; font-weight: 700; color: var(--ink-2); }

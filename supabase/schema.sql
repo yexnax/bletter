@@ -190,7 +190,7 @@ create policy "point_ledger_select_own" on public.point_ledger
   for select to authenticated using (user_id = auth.uid());
 
 -- ---------------------------------------------------------------
--- 4. lounge_posts — 라운지 게시판 (협찬 동행·촬영 품앗이 / 물물교환 / 일상·토크)
+-- 4. lounge_posts — 라운지 게시판 (동행·촬영 / 교환·쉐어 / 라운지 톡)
 -- ---------------------------------------------------------------
 create table if not exists public.lounge_posts (
   id                uuid primary key default gen_random_uuid(),
@@ -246,7 +246,7 @@ drop policy if exists "lounge_posts_delete_own" on public.lounge_posts;
 create policy "lounge_posts_delete_own" on public.lounge_posts
   for delete to authenticated using (author_id = auth.uid());
 
--- 글 작성 트리거: 수수료·보상 에스크로 자동 차감 + 물물교환 확인 필수
+-- 글 작성 트리거: 수수료·보상 에스크로 자동 차감 + 교환·쉐어 확인 필수
 create or replace function public.lounge_posts_before_insert()
 returns trigger
 language plpgsql

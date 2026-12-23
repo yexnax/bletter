@@ -54,7 +54,7 @@
     daily_checkin: "오늘의 레터 열기",
     streak_bonus: "연속 출석 보너스",
     report_reward: "제보 보상",
-    helper_reward: "동행·촬영 품앗이 보상",
+    helper_reward: "동행·촬영 보상",
     tip_shared: "협업 팁 공유",
     admin_grant: "운영자 지급",
     admin_adjust: "운영자 조정",

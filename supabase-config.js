@@ -3,7 +3,7 @@
    - 이 파일에는 공개용 키만 넣습니다. (service_role / sb_secret_… 비밀키 금지)
    - 지금은 전부 준비 중 상태입니다:
        · enabled: false  → 채팅·알림 버튼은 "실시간 채팅 · 알림 오픈 준비 중이에요" 안내만 띄웁니다.
-       · images : false  → 물물교환 사진은 미리보기·압축까지만 되고 저장소 업로드는 잠깁니다.
+       · images : false  → 교환·쉐어 사진은 미리보기·압축까지만 되고 저장소 업로드는 잠깁니다.
    - 여는 순서:
        1) Supabase 프로젝트에서 supabase/schema.sql 을 SQL Editor로 1회 실행
           (profiles · lounge_posts · lounge_images · chat_rooms · chat_messages ·

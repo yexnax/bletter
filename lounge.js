@@ -1,6 +1,6 @@
 /* =========================================================
-   브레터 라운지 (lounge.html) — 실제 게시판 · 오늘의 레터 열기 · 포인트 · 물물교환 사진 · 1:1 채팅 진입
-   - 물물교환 사진: 파일 선택 즉시 미리보기(최대 4장, 삭제 ×) → canvas 리사이즈 최대 1280px JPEG 압축
+   브레터 라운지 (lounge.html) — 실제 게시판 · 오늘의 레터 열기 · 포인트 · 교환·쉐어 사진 · 1:1 채팅 진입
+   - 교환·쉐어 사진: 파일 선택 즉시 미리보기(최대 4장, 삭제 ×) → canvas 리사이즈 최대 1280px JPEG 압축
      → supabase-config.js 의 images:true 일 때만 storage 'lounge-images' 업로드 + lounge_images 저장
    - 면책 문구: ‘교환은 당사자 간 책임임을 확인합니다.’ 한 줄만 사용
    - 1:1 채팅: window.BletterChat(chat.js) 어댑터 — supabase-config.js enabled:false 동안에는
@@ -40,10 +40,10 @@
   }
 
   var CAT = {
-    together: { label: "협찬 동행·촬영 품앗이", short: "동행·품앗이" },
-    swap: { label: "협찬템 물물교환", short: "물물교환" },
-    daily: { label: "일상 동행", short: "일상 동행" },
-    talk: { label: "자유 토크", short: "자유 토크" }
+    together: { label: "동행·촬영", short: "동행·촬영" },
+    swap: { label: "교환·쉐어", short: "교환·쉐어" },
+    daily: { label: "라운지 톡 · 일상", short: "일상" },
+    talk: { label: "라운지 톡 · 자유", short: "자유" }
   };
 
   var rules = {
@@ -165,8 +165,8 @@
     var code = String((err && err.code) || "");
     if (/insufficient_points/i.test(m)) return "포인트가 부족해요.";
     if (/not_authenticated/i.test(m) || code === "PGRST301" || /jwt/i.test(m)) return "로그인이 만료됐어요. 다시 로그인해 주세요.";
-    if (/lounge_swap_requires_ack/i.test(m)) return "물물교환 글은 ‘교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.";
-    if (/lounge_reward_only_together/i.test(m)) return "보상 포인트는 협찬 동행·촬영 품앗이 글에만 걸 수 있어요.";
+    if (/lounge_swap_requires_ack/i.test(m)) return "교환·쉐어 글은 ‘교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.";
+    if (/lounge_reward_only_together/i.test(m)) return "보상 포인트는 동행·촬영 글에만 걸 수 있어요.";
     if (/cannot_report_own_post/i.test(m)) return "내 글은 신고할 수 없어요.";
     if (/already_reported/i.test(m)) return "이미 신고한 글이에요.";
     if (/post_not_found/i.test(m)) return "글을 찾을 수 없어요. 새로고침해 주세요.";
@@ -367,15 +367,16 @@
 
   function boardGuideHTML(tab) {
     if (tab === "together") {
-      return "<strong>협찬 동행 · 촬영 품앗이</strong> — 글 작성 수수료 <strong>" + fmtNum(rules.fee_post_together) + "P</strong>. " +
+      return "<strong>동행·촬영</strong> — 함께 촬영하거나 동행할 크리에이터를 구해요. 글 작성 수수료 <strong>" + fmtNum(rules.fee_post_together) + "P</strong>. " +
         "보상 포인트를 걸면 에스크로로 잠기고, 글을 마감하거나 삭제하면 남은 보상이 자동으로 돌아와요.";
     }
     if (tab === "swap") {
-      return "<strong>협찬템 물물교환 — 교환은 당사자 간 책임임을 확인합니다.</strong> " +
+      return "<strong>교환·쉐어 — 교환은 당사자 간 책임임을 확인합니다.</strong> " +
+        "협찬 제품뿐 아니라 안 쓰는 물건도 자유롭게 교환·나눔해요. " +
         "글 작성 수수료 <strong>" + fmtNum(rules.fee_post_swap) + "P</strong>.";
     }
     if (tab === "daily_talk") {
-      return "<strong>일상 동행 · 자유 토크</strong> — 협찬 밖에서도 카페·스냅·전시 동행이나 협업 이야기를 자유롭게 나눠요. " +
+      return "<strong>라운지 톡</strong> — 협찬 밖에서도 카페·스냅·전시 동행이나 협업 이야기를 자유롭게 나눠요. " +
         "단순 맞팔·자기홍보 글은 금지이며, 글을 올리면 <strong>" + fmtNum(rules.fee_post_daily) + "P</strong>가 차감돼요. " +
         "신고가 누적된 글은 숨김 처리됩니다.";
     }
@@ -580,7 +581,7 @@
       if (p.swap_keep_until) sw.push("유지 기간 종료일: " + esc(p.swap_keep_until));
       if (p.swap_allowed_note) sw.push("확인 메모: " + esc(p.swap_allowed_note));
       sw.push("교환은 당사자 간 책임임을 확인합니다.");
-      extra += '<div class="detail-box detail-box-swap"><span>물물교환 확인</span>' + sw.map(function (s) { return "<small>" + s + "</small>"; }).join("") + "</div>";
+      extra += '<div class="detail-box detail-box-swap"><span>교환·쉐어 확인</span>' + sw.map(function (s) { return "<small>" + s + "</small>"; }).join("") + "</div>";
     }
 
     var imgs = state.postImages[p.id] || [];
@@ -756,14 +757,14 @@
           '<h2 class="write-title" id="writeTitle">라운지에 글쓰기</h2>' +
           '<p class="write-lead">어떤 글을 올릴까요? 글 작성에 따라 브레터 포인트(P)가 차감돼요.</p>' +
           '<div class="write-cats" role="tablist" aria-label="글 분류">' +
-            '<button type="button" class="write-cat" role="tab" data-wcat="together">협찬 동행·촬영 품앗이</button>' +
-            '<button type="button" class="write-cat" role="tab" data-wcat="swap">협찬템 물물교환</button>' +
-            '<button type="button" class="write-cat" role="tab" data-wcat="daily_talk">일상 동행·자유 토크</button>' +
+            '<button type="button" class="write-cat" role="tab" data-wcat="together">동행·촬영</button>' +
+            '<button type="button" class="write-cat" role="tab" data-wcat="swap">교환·쉐어</button>' +
+            '<button type="button" class="write-cat" role="tab" data-wcat="daily_talk">라운지 톡</button>' +
           "</div>" +
           '<form id="writeForm" novalidate>' +
             '<div class="write-subcat" id="wmSubcat" hidden>' +
-              '<label class="write-radio"><input type="radio" name="subcat" value="daily" checked> 일상 동행</label>' +
-              '<label class="write-radio"><input type="radio" name="subcat" value="talk"> 자유 토크</label>' +
+              '<label class="write-radio"><input type="radio" name="subcat" value="daily" checked> 일상</label>' +
+              '<label class="write-radio"><input type="radio" name="subcat" value="talk"> 자유</label>' +
             "</div>" +
             '<label class="auth-field"><span>제목 <small>2~80자</small></span><input type="text" name="title" maxlength="80" placeholder="한 줄로 알려 주세요" required></label>' +
             '<label class="auth-field"><span>본문 <small>2~3,000자</small></span><textarea name="body" rows="6" maxlength="2800" placeholder="어떤 도움이나 교환이 필요한지 적어 주세요." required></textarea></label>' +
@@ -799,7 +800,7 @@
             "</div>" +
 
             '<div class="write-rules" id="wmRules" hidden>' +
-              "<strong>단순 홍보·맞팔 글은 금지돼요.</strong> 일상 동행·자유 토크 글은 <strong id=\"wmRulesFee\">300P</strong>가 차감되고, 신고가 누적된 글은 숨김 처리돼요." +
+              "<strong>단순 홍보·맞팔 글은 금지돼요.</strong> 라운지 톡 글은 <strong id=\"wmRulesFee\">300P</strong>가 차감되고, 신고가 누적된 글은 숨김 처리돼요." +
             "</div>" +
 
             '<div class="write-row">' +
@@ -1012,7 +1013,7 @@
         : (imgsBlocked ? "사진 저장소 오픈 준비 중이에요. 사진을 빼면 지금 바로 등록할 수 있어요."
         : (short ? "포인트가 부족해요." : ""));
     }
-    if (needAck) showWriteMsg("물물교환 글은 ‘교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.", false);
+    if (needAck) showWriteMsg("교환·쉐어 글은 ‘교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.", false);
     else if (imgsBlocked) showWriteMsg("사진 저장소가 아직 연결되지 않았어요. 사진을 빼고 등록하거나 저장소 연결 후 다시 시도해 주세요.", true);
     else if (short) showWriteMsg("포인트가 부족해요. 필요 " + fmtNum(fee + escrow) + "P · 보유 " + fmtNum(bal) + "P", true);
     else showWriteMsg("", false);
@@ -1099,7 +1100,7 @@
         if (reward > 100000) return showWriteMsg("보상 포인트는 100,000P 이하로 입력해 주세요.", true);
       }
       if (cat === "swap" && !(form.swapAck && form.swapAck.checked)) {
-        return showWriteMsg("물물교환 글은 ‘교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.", true);
+        return showWriteMsg("교환·쉐어 글은 ‘교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.", true);
       }
       if (cat === "swap" && writeImages.length > 0 && !imagesReady()) {
         return showWriteMsg("사진 저장소가 아직 연결되지 않았어요. 사진을 빼고 등록하거나 저장소 연결 후 다시 시도해 주세요.", true);
