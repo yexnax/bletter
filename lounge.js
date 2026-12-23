@@ -1,10 +1,11 @@
 /* =========================================================
-   브레터 라운지 (lounge.html) — 실제 게시판 · 오늘의 레터 열기 · 포인트 · 교환·쉐어 사진 · 1:1 채팅 진입
+   브레터 라운지 (lounge.html) — 실제 게시판 · 오늘의 레터 열기 · 포인트 · 교환·쉐어 사진·지역 · 1:1 채팅
+   - 연락 방법: 브레터 1:1 채팅 전용 (외부 DM·오픈채팅·이메일 선택지 없음 · 예전 글의 [연락 방법] 표시는 호환 유지)
+   - 교환·쉐어 지역: 동행·촬영처럼 추천 칩(서울·성수 / 서울·홍대·연남 …) 또는 자유 입력 · 선택 값 · 카드·상세에 지역 배지 표시
    - 교환·쉐어 사진: 파일 선택 즉시 미리보기(최대 4장, 삭제 ×) → canvas 리사이즈 최대 1280px JPEG 압축
-     → supabase-config.js 의 images:true 일 때만 storage 'lounge-images' 업로드 + lounge_images 저장
+     → supabase-config.js 의 images:true 일 때 storage 'lounge-images' 업로드 + lounge_images 저장
    - 면책 문구: ‘교환은 당사자 간 책임임을 확인합니다.’ 한 줄만 사용
-   - 1:1 채팅: window.BletterChat(chat.js) 어댑터 — supabase-config.js enabled:false 동안에는
-     가짜 동작 없이 "실시간 채팅 · 알림 오픈 준비 중이에요" 안내만 띄웁니다.
+   - 1:1 채팅: window.BletterChat(chat.js) 어댑터 — supabase-config.js enabled:true 로 실제 채팅 드로어·실시간 메시지
    - Supabase: lounge_posts / public_profiles / point_rules / RPC
      · daily_checkin()            — 오늘의 레터 열기 (하루 1회)
      · report_lounge_post(id, reason) — 신고
@@ -113,8 +114,9 @@
   };
   var CONTACT_ORDER = ["chat", "instagram", "openchat", "email", "other"];
 
+  // 새 글의 연락 방법은 항상 브레터 1:1 채팅 전용 (예전 글의 다른 label 은 parseContact 로 그대로 읽습니다)
   function defaultContactMethod() {
-    return chatMethodAvailable() ? "chat" : "instagram";
+    return "chat";
   }
   function composeContact(methodKey, value) {
     var m = CONTACT_METHODS[methodKey] || CONTACT_METHODS.other;
@@ -460,7 +462,7 @@
         '<button type="button" class="board-card' + (closed ? " is-closed" : "") + '" data-post-id="' + esc(p.id) + '">' +
           '<span class="board-top">' +
             '<span class="board-cat board-cat-' + esc(p.category) + '">' + esc(cat.label) + "</span>" +
-            (p.category !== "together" && p.location ? '<span class="board-loc">' + esc(p.location) + "</span>" : "") +
+            (p.category !== "together" && p.location ? '<span class="board-loc"><b>지역</b>' + esc(p.location) + "</span>" : "") +
             (closed ? '<span class="board-closed">마감</span>' : "") +
           "</span>" +
           (reward && p.category === "together" ? '<span class="board-point-row">' + reward + "</span>" : "") +
@@ -490,6 +492,8 @@
     if (tab === "swap") {
       return "<strong>교환·쉐어 — 교환은 당사자 간 책임임을 확인합니다.</strong> " +
         "협찬 제품뿐 아니라 안 쓰는 물건도 자유롭게 교환·나눔해요. " +
+        "사진은 최대 <strong>" + MAX_IMAGES + "장</strong>, 만날 수 있는 <strong>지역(성수·홍대·강남 등)</strong>과 함께 올려 보세요. " +
+        "대화는 <strong>브레터 1:1 채팅</strong>으로 이어져요. " +
         "글 작성 수수료 <strong>" + fmtNum(rules.fee_post_swap) + "P</strong>.";
     }
     if (tab === "daily_talk") {
@@ -739,7 +743,7 @@
       }
       actions += '<button type="button" class="detail-btn detail-btn-danger" id="detailDelete">삭제</button>';
     } else {
-      actions += '<button type="button" class="detail-btn detail-btn-chat" id="detailChatBtn">1:1 채팅</button>';
+      actions += '<button type="button" class="detail-btn detail-btn-chat" id="detailChatBtn">💬 1:1 채팅하기</button>';
       actions += '<button type="button" class="detail-btn detail-btn-danger" id="detailReportBtn">신고</button>';
     }
 
@@ -749,7 +753,7 @@
         '<div class="modal-body detail-body">' +
           '<div class="detail-tags">' +
             '<span class="board-cat board-cat-' + esc(p.category) + '">' + esc(cat.label) + "</span>" +
-            (p.category !== "together" && p.location ? '<span class="board-loc">' + esc(p.location) + "</span>" : "") +
+            (p.category !== "together" && p.location ? '<span class="board-loc"><b>지역</b>' + esc(p.location) + "</span>" : "") +
             togetherTagBadge +
             (closed ? '<span class="board-closed">마감됨</span>' : "") +
           "</div>" +
@@ -758,12 +762,18 @@
           '<div class="detail-content">' + esc(bodyText).replace(/\n/g, "<br>") + "</div>" +
           (parts.contact ? (function () {
             var pc = parseContact(parts.contact);
+            if (pc.key === "chat") {
+              return '<div class="detail-contact detail-contact-chat"><span>연락 방법 · 브레터 1:1 채팅</span><p>브레터 1:1 채팅으로 대화해요.</p></div>';
+            }
+            // 예전 글에 적힌 외부 연락처(인스타그램 DM·카카오 오픈채팅 등)는 그대로 표시하고,
+            // 새 대화는 브레터 1:1 채팅으로 이어지도록 안내합니다.
             var label = pc.label ? "연락 방법 · " + pc.label : "연락 방법";
-            var value = pc.key === "chat" ? "브레터 1:1 채팅으로 대화해요." : (pc.value || parts.contact);
-            return '<div class="detail-contact"><span>' + esc(label) + "</span><p>" + esc(value) + "</p></div>";
+            return '<div class="detail-contact detail-contact-legacy"><span>' + esc(label) + "</span><p>" + esc(pc.value || parts.contact) + "</p>" +
+              '<small>예전에 적힌 연락처예요. 대화는 브레터 1:1 채팅으로도 이어갈 수 있어요.</small></div>';
           })() : "") +
           extra +
           '<div class="detail-actions">' + actions + "</div>" +
+          (!mine ? '<p class="detail-chat-hint">💬 대화는 브레터 안에서 안전하게 진행돼요 · 새 메시지 알림 지원</p>' : "") +
           '<p class="detail-msg" id="detailMsg" role="status" aria-live="polite"></p>' +
           '<div class="detail-report" id="detailReport" hidden>' +
             '<label class="detail-report-label" for="detailReportReason">신고 사유</label>' +
@@ -877,17 +887,6 @@
     return Number(rules.fee_post_talk || 0);
   }
 
-  function contactMethodOptionsHTML() {
-    var chatOn = chatMethodAvailable();
-    var def = defaultContactMethod();
-    return CONTACT_ORDER.map(function (k) {
-      var m = CONTACT_METHODS[k];
-      var disabled = k === "chat" && !chatOn;
-      var label = m.label + (disabled ? " (오픈 준비 중)" : "");
-      return '<option value="' + k + '"' + (k === def ? " selected" : "") + (disabled ? " disabled" : "") + ">" + esc(label) + "</option>";
-    }).join("");
-  }
-
   function togetherRegionOptionsHTML() {
     return '<option value="">지역을 선택해 주세요</option>' + TOGETHER_REGIONS.map(function (r) {
       return '<option value="' + esc(r) + '">' + esc(r) + "</option>";
@@ -946,6 +945,16 @@
             "</div>" +
 
             '<div class="write-swap" id="wmSwap" hidden>' +
+              '<div class="write-swap-region" id="wmSwapRegion">' +
+                '<label class="auth-field"><span>지역 <small>선택</small></span>' +
+                  '<input type="text" name="swapLocation" id="wmSwapLocation" maxlength="40" placeholder="예: 성수·홍대·강남" autocomplete="off"></label>' +
+                '<div class="write-region-chips" id="wmSwapRegionChips" role="group" aria-label="추천 지역">' +
+                  TOGETHER_REGIONS.map(function (r) {
+                    return '<button type="button" class="region-chip" data-swap-region="' + esc(r) + '">' + esc(r) + "</button>";
+                  }).join("") +
+                "</div>" +
+                '<p class="write-hint">성수·홍대·강남처럼 만날 수 있는 동네를 함께 올려요. 비워 두어도 돼요.</p>' +
+              "</div>" +
               '<label class="write-check"><input type="checkbox" name="swapAck">' +
                 "<span>교환은 당사자 간 책임임을 확인합니다.</span></label>" +
               '<div class="write-images" id="wmImages">' +
@@ -974,13 +983,11 @@
               "<strong>단순 홍보·맞팔 글은 금지돼요.</strong> 라운지 톡 글은 <strong id=\"wmRulesFee\">10P</strong>가 차감되고, 신고가 누적된 글은 숨김 처리돼요." +
             "</div>" +
 
-            '<div class="write-row" id="wmLocRow">' +
-              '<label class="auth-field" id="wmLocationWrap"><span>지역 <small>선택</small></span><input type="text" name="location" maxlength="40" placeholder="예: 서울 성수"></label>' +
-              '<label class="auth-field"><span>연락 방법 <small>필수</small></span>' +
-                '<select name="contactMethod" id="wmContactMethod">' + contactMethodOptionsHTML() + "</select></label>" +
+            '<label class="auth-field" id="wmLocationWrap"><span>지역 <small>선택</small></span><input type="text" name="location" maxlength="40" placeholder="예: 서울 성수"></label>' +
+            '<div class="write-contact" id="wmContact">' +
+              '<div class="write-contact-head"><span>연락 방법</span><strong>브레터 1:1 채팅</strong></div>' +
+              '<p class="write-hint">대화는 브레터 안에서 안전하게 진행돼요 · 새 메시지 알림 지원</p>' +
             "</div>" +
-            '<label class="auth-field" id="wmContactValueWrap"><span id="wmContactValueLabel">연락처 <small>필수</small></span>' +
-              '<input type="text" name="contact" id="wmContactValue" maxlength="120" placeholder="@아이디 (예: @yexna)" required></label>' +
 
             '<div class="write-fee" id="wmFee">' +
               '<span>글 작성 수수료 <strong id="wmFeeVal">0P</strong></span>' +
@@ -1111,26 +1118,13 @@
     return Promise.all(tasks);
   }
 
-  function syncContactMethodUI() {
-    var sel = $("#wmContactMethod");
-    var wrap = $("#wmContactValueWrap");
-    var label = $("#wmContactValueLabel");
-    var input = $("#wmContactValue");
-    if (!sel) return;
-    var key = sel.value || "other";
-    var m = CONTACT_METHODS[key] || CONTACT_METHODS.other;
-    if (m.noValue) {
-      if (wrap) wrap.hidden = true;
-      if (input) { input.required = false; input.value = ""; }
-      return;
-    }
-    if (wrap) wrap.hidden = false;
-    if (label) label.innerHTML = (key === "other" ? "연락처" : esc(m.label)) + " <small>필수</small>";
-    if (input) {
-      input.required = true;
-      input.placeholder = m.placeholder;
-      input.setAttribute("aria-label", m.label + " 연락처");
-    }
+  function syncSwapRegionChips() {
+    var input = $("#wmSwapLocation");
+    if (!input) return;
+    var val = String(input.value || "").trim();
+    $$(".region-chip", louOverlay).forEach(function (c) {
+      c.classList.toggle("is-active", c.getAttribute("data-swap-region") === val);
+    });
   }
 
   function setWriteGroup(group) {
@@ -1146,9 +1140,8 @@
     if (tw) tw.hidden = group !== "together";
     if (sw) sw.hidden = group !== "swap";
     if (ru) ru.hidden = group !== "daily_talk";
-    var locWrap = $("#wmLocationWrap"), locRow = $("#wmLocRow");
-    if (locWrap) locWrap.hidden = group === "together";
-    if (locRow) locRow.classList.toggle("is-single", group === "together");
+    var locWrap = $("#wmLocationWrap");
+    if (locWrap) locWrap.hidden = group !== "daily_talk";
     updateFee();
   }
 
@@ -1256,8 +1249,16 @@
       r.addEventListener("change", updateFee);
     });
 
-    var contactSel = $("#wmContactMethod");
-    if (contactSel) contactSel.addEventListener("change", function () { syncContactMethodUI(); updateFee(); });
+    var swapLocInput = $("#wmSwapLocation");
+    var swapChips = $("#wmSwapRegionChips");
+    if (swapChips) swapChips.addEventListener("click", function (e) {
+      var chip = e.target.closest ? e.target.closest("[data-swap-region]") : null;
+      if (!chip || !swapLocInput) return;
+      var val = chip.getAttribute("data-swap-region");
+      swapLocInput.value = String(swapLocInput.value || "").trim() === val ? "" : val;
+      syncSwapRegionChips();
+    });
+    if (swapLocInput) swapLocInput.addEventListener("input", syncSwapRegionChips);
     var imgInput = $("#wmImageInput");
     if (imgInput) imgInput.addEventListener("change", onPickImages);
     var imgPreview = $("#wmImagePreview");
@@ -1268,7 +1269,7 @@
       if (isFinite(idx) && idx >= 0) { writeImages.splice(idx, 1); renderWriteImages(); }
     });
 
-    syncContactMethodUI();
+    syncSwapRegionChips();
     renderWriteImages();
     setWriteGroup(group);
     if (A.refreshProfile) {
@@ -1283,18 +1284,13 @@
       var cat = writeCat();
       var title = (form.title.value || "").trim();
       var body = (form.body.value || "").trim();
-      var loc = cat === "together" ? "" : (form.location.value || "").trim();
+      var loc = "";
       var togetherHeader = "";
-      var method = (form.contactMethod && form.contactMethod.value) || "other";
-      if (method === "chat" && !chatMethodAvailable()) method = defaultContactMethod();
-      var mDef = CONTACT_METHODS[method] || CONTACT_METHODS.other;
-      var contactRaw = (form.contact.value || "").trim();
-      var contact = composeContact(method, mDef.noValue ? "" : contactRaw);
+      // 연락 방법은 브레터 1:1 채팅 전용 — 외부 DM·오픈채팅·이메일 입력을 받지 않습니다.
+      var contact = composeContact("chat", "");
       var reward = 0;
       if (title.length < 2 || title.length > 80) return showWriteMsg("제목은 2~80자로 입력해 주세요.", true);
       if (body.length < 2) return showWriteMsg("본문을 2자 이상 입력해 주세요.", true);
-      if (!mDef.noValue && (contactRaw.length < 2 || contactRaw.length > 120)) return showWriteMsg(mDef.label + " 연락처를 2~120자로 입력해 주세요.", true);
-      if (loc.length > 40) return showWriteMsg("지역은 40자 이내로 입력해 주세요.", true);
       if (cat === "together") {
         var tRegion = (form.tRegion && form.tRegion.value || "").trim();
         var tPlace = (form.tPlace && form.tPlace.value || "").trim();
@@ -1314,7 +1310,12 @@
           reward = parseInt(rewardRaw, 10);
           if (rewardRaw === "" || !isFinite(reward) || reward < 0 || reward > TOGETHER_MAX_POINTS) return showWriteMsg(TOGETHER_REWARD_MSG, true);
         }
+      } else if (cat === "swap") {
+        loc = String((form.swapLocation && form.swapLocation.value) || "").trim();
+      } else {
+        loc = String((form.location && form.location.value) || "").trim();
       }
+      if (loc.length > 40) return showWriteMsg("지역은 40자 이내로 입력해 주세요.", true);
       if (cat === "swap" && !(form.swapAck && form.swapAck.checked)) {
         return showWriteMsg("교환·쉐어 글은 ‘교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.", true);
       }
@@ -1337,7 +1338,7 @@
         reward_points: cat === "together" ? reward : 0,
         swap_allowed: cat === "swap" ? true : false
       };
-      if (imagesReady() || chatMethodAvailable()) payload.contact_method = method;
+      payload.contact_method = "chat";
       if (cat === "swap") {
         payload.swap_item_state = (form.itemState.value || "").trim() || null;
         payload.swap_keep_until = (form.keepUntil.value || "").trim() || null;

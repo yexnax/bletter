@@ -137,11 +137,150 @@
     peerName: "크리에이터",
     messages: [],
     rendered: {},           // message id -> true (realtime + insert 중복 방지)
-    channel: null,
+    channel: null,          // 현재 열린 대화방 실시간 구독
+    globalChannel: null,    // 로그인 중 전체 새 메시지 감시 (토스트 · 배지 · 브라우저 알림)
+    unreadTotal: 0,
     loading: false,
     pendingRoomId: null,
     lastLoadedAt: 0
   };
+
+  /* ------------------------------------------------- 알림 권한 · 안 읽음 배지 */
+  function notifSupported() {
+    return ("Notification" in window);
+  }
+  function notifPermission() {
+    if (!notifSupported()) return "unsupported";
+    try { return Notification.permission; } catch (e) { return "unsupported"; }
+  }
+  function pushSupported() {
+    return !!(CFG.vapidPublicKey && ("PushManager" in window) && ("serviceWorker" in navigator));
+  }
+
+  function renderUnreadBadges(total) {
+    state.unreadTotal = Number(total || 0);
+    var n = state.unreadTotal;
+    $$("[data-open-chat]").forEach(function (btn) {
+      var b = btn.querySelector(".chat-badge");
+      if (n > 0) {
+        if (!b) {
+          b = document.createElement("span");
+          b.className = "chat-badge";
+          b.setAttribute("aria-label", "안 읽은 메시지 " + n + "개");
+          btn.appendChild(b);
+        }
+        b.textContent = n > 99 ? "99+" : String(n);
+      } else if (b) {
+        b.remove();
+      }
+    });
+  }
+
+  function refreshUnread() {
+    var sb = client();
+    var me = currentUser();
+    var uid = me && me.id;
+    if (!sb || !uid) { renderUnreadBadges(0); return Promise.resolve(0); }
+    return sb.from("chat_rooms")
+      .select("id,buyer_id,seller_id,buyer_unread,seller_unread")
+      .or("buyer_id.eq." + uid + ",seller_id.eq." + uid)
+      .then(function (res) {
+        if (res && res.error) return 0;
+        var total = 0;
+        (res && res.data || []).forEach(function (r) {
+          total += Number(r.buyer_id === uid ? r.buyer_unread : r.seller_unread) || 0;
+        });
+        renderUnreadBadges(total);
+        return total;
+      }).catch(function () { return 0; });
+  }
+
+  function refreshNotice() {
+    if (drawerEl && !drawerEl.hidden && state.view === "rooms") renderRooms();
+  }
+
+  // 브레터를 열어 둔 동안 새 메시지가 오면: 토스트 + 안 읽음 배지 + (권한 허용 시) 브라우저 알림
+  function showBrowserNotification(name, preview, roomId) {
+    if (notifPermission() !== "granted") return;
+    if (!document.hidden) return; // 화면을 보고 있으면 토스트·배지로 충분
+    try {
+      var n = new Notification(name + "님의 새 메시지", {
+        body: preview,
+        icon: "./icons/icon-192.png",
+        badge: "./icons/favicon-32.png",
+        tag: "bletter-chat-" + roomId
+      });
+      n.onclick = function () {
+        try { window.focus(); n.close(); open({ roomId: roomId }); } catch (e) { /* noop */ }
+      };
+    } catch (e) { /* 모바일 등 Notification 생성 불가 환경은 토스트만 */ }
+  }
+
+  function handleIncoming(m) {
+    if (!m) return;
+    var me = currentUser();
+    var uid = me && me.id;
+    if (!uid) return;
+    if (m.sender_id === uid) return; // 내가 보낸 메시지
+    var threadOpen = (state.view === "thread" && state.room && state.room.id === m.room_id && drawerEl && !drawerEl.hidden);
+    if (threadOpen) return; // 열려 있는 대화방은 subscribeRoom 이 바로 표시 + 읽음 처리
+    if (drawerEl && !drawerEl.hidden && state.view === "rooms") loadRooms();
+    refreshUnread();
+    var preview = String(m.body || "").replace(/\s+/g, " ").trim();
+    if (preview.length > 80) preview = preview.slice(0, 79) + "…";
+    var senderId = m.sender_id;
+    var known = state.profiles[senderId];
+    function show(name) {
+      toast("새 메시지" + (name ? " · " + name : "") + ": " + preview);
+      showBrowserNotification(name || "브레터", preview, m.room_id);
+    }
+    if (known && known.nickname) { show(known.nickname); return; }
+    var sb2 = client();
+    if (!sb2) { show(""); return; }
+    sb2.from("public_profiles").select("id,nickname").eq("id", senderId).maybeSingle().then(function (res) {
+      if (res && res.data) state.profiles[senderId] = res.data;
+      show(res && res.data ? res.data.nickname : "");
+    }).catch(function () { show(""); });
+  }
+
+  function startGlobalWatch() {
+    if (!isEnabled()) return;
+    resolveUser().then(function (u) {
+      var uid = u && u.id;
+      var sb = client();
+      if (!sb || !uid || state.globalChannel) return;
+      refreshUnread();
+      try {
+        // 필터 없이 chat_messages INSERT 구독 — RLS 로 내가 참여한 대화방의 메시지만 받습니다.
+        state.globalChannel = sb.channel("bletter-chat-global-" + uid)
+          .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, function (payload) {
+            handleIncoming(payload && payload.new);
+          })
+          .subscribe();
+      } catch (e) { pushErr(e); state.globalChannel = null; }
+    }).catch(function (e) { pushErr(e); });
+  }
+
+  function stopGlobalWatch() {
+    var sb = client();
+    if (sb && state.globalChannel) {
+      try { sb.removeChannel(state.globalChannel); } catch (e) { /* noop */ }
+    }
+    state.globalChannel = null;
+    renderUnreadBadges(0);
+  }
+
+  function bootAuthWatch() {
+    document.addEventListener("bletter-auth", function (e) {
+      var d = (e && e.detail) || {};
+      if (d.loggedIn) setTimeout(startGlobalWatch, 0);
+      else stopGlobalWatch();
+    });
+    var A = window.BletterAuth;
+    if (A && A.isLoggedIn && A.isLoggedIn()) setTimeout(startGlobalWatch, 0);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootAuthWatch);
+  else bootAuthWatch();
 
   function ensureDrawer() {
     if (drawerEl) return;
@@ -202,15 +341,30 @@
   }
 
   /* ------------------------------------------------------------- room list */
+  function notifNotice() {
+    if (!isEnabled()) return { ready: false, text: "새 메시지 알림은 오픈 준비 중이에요.", btn: "", showBtn: false };
+    var perm = notifPermission();
+    if (perm === "unsupported") {
+      return { ready: false, text: "이 브라우저는 알림을 지원하지 않아요. 안 읽은 메시지는 1:1 채팅 버튼 배지로 알려 드려요.", btn: "", showBtn: false };
+    }
+    if (perm === "granted") {
+      return { ready: true, text: "새 메시지가 오면 알림으로 알려 드려요.", btn: "알림 켜짐 ✓", showBtn: true };
+    }
+    if (perm === "denied") {
+      return { ready: false, text: "브라우저 알림이 꺼져 있어요. 주소창 옆 자물쇠 → 알림 허용에서 켤 수 있어요.", btn: "다시 확인", showBtn: true };
+    }
+    return { ready: false, text: "새 메시지가 오면 알림으로 알려 드려요. (사이트를 열어 둔 동안)", btn: "알림 켜기", showBtn: true };
+  }
+
   function renderRooms() {
     var body = $("#chatDrawerBody");
     if (!body) return;
-    var isPushOn = !!(CFG.vapidPublicKey && ("PushManager" in window));
+    var notice = notifNotice();
     body.innerHTML =
       '<div class="chat-view chat-view-rooms">' +
-        '<div class="chat-notice' + (isPushOn ? " is-ready" : "") + '" id="chatPushNotice">' +
-          '<span>' + (isPushOn ? "새 메시지가 오면 알림으로 알려 드려요." : "새 메시지 알림은 오픈 준비 중이에요.") + '</span>' +
-          '<button type="button" class="chat-mini-btn" id="chatPushBtn">' + (isPushOn ? "알림 받기" : "알림 준비 중") + '</button>' +
+        '<div class="chat-notice' + (notice.ready ? " is-ready" : "") + '" id="chatPushNotice">' +
+          '<span>' + esc(notice.text) + '</span>' +
+          (notice.showBtn ? '<button type="button" class="chat-mini-btn" id="chatPushBtn">' + esc(notice.btn) + '</button>' : "") +
         '</div>' +
         '<div class="chat-rooms" id="chatRoomList">' +
           (state.loading
@@ -272,6 +426,11 @@
         state.loading = false;
         if (res.error) { pushErr(res.error); state.rooms = []; renderRooms(); return; }
         state.rooms = res.data || [];
+        (function () {
+          var total = 0;
+          state.rooms.forEach(function (r) { total += Number(r.buyer_id === uid ? r.buyer_unread : r.seller_unread) || 0; });
+          renderUnreadBadges(total);
+        })();
         var otherIds = {};
         var postIds = {};
         state.rooms.forEach(function (r) {
@@ -427,7 +586,17 @@
     var room = state.room;
     if (!sb || !uid || !room) return;
     var patch = room.buyer_id === uid ? { buyer_unread: 0 } : { seller_unread: 0 };
-    sb.from("chat_rooms").update(patch).eq("id", roomId).then(function () {}).catch(function () {});
+    sb.from("chat_rooms").update(patch).eq("id", roomId).then(function (res) {
+      if (res && res.error) return;
+      if (state.room && state.room.id === roomId) {
+        if (room.buyer_id === uid) room.buyer_unread = 0; else room.seller_unread = 0;
+      }
+      state.rooms.forEach(function (r) {
+        if (r.id !== roomId) return;
+        if (r.buyer_id === uid) r.buyer_unread = 0; else r.seller_unread = 0;
+      });
+      refreshUnread();
+    }).catch(function () {});
   }
 
   function unsubscribeRoom() {
@@ -582,38 +751,45 @@
   function enablePush() {
     if (!isEnabled()) { notifySoon(); return; }
     if (!requireLogin("알림을 받으려면 로그인이 필요해요.")) return;
-    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-      toast("이 브라우저는 푸시 알림을 지원하지 않아요.");
+    if (!notifSupported()) {
+      toast("이 브라우저는 알림을 지원하지 않아요.");
       return;
     }
-    if (!CFG.vapidPublicKey) {
-      toast("푸시 알림 키가 아직 설정되지 않았어요.");
+    if (notifPermission() === "denied") {
+      toast("브라우저 설정에서 알림을 허용하면 새 메시지를 알려 드려요. (주소창 옆 자물쇠 → 알림 허용)");
       return;
     }
-    var sb = client();
-    var uidPromise = resolveUser().then(function (u) { return u && u.id; });
-    Notification.requestPermission().then(function (perm) {
+    var ask = notifPermission() === "granted" ? Promise.resolve("granted") : Notification.requestPermission();
+    ask.then(function (perm) {
+      refreshNotice();
       if (perm !== "granted") { toast("알림 권한을 허용해야 새 메시지 알림을 받을 수 있어요."); return null; }
+      // VAPID 키·PushManager 가 없어도 브레터를 열어 둔 동안에는 브라우저 Notification 으로 바로 알려 줍니다.
+      if (!pushSupported()) {
+        toast("새 메시지 알림을 켰어요. 사이트를 열어 둔 동안 새 메시지가 오면 브라우저 알림으로 알려 드려요.");
+        return null;
+      }
+      var sb = client();
+      var uidPromise = resolveUser().then(function (u) { return u && u.id; });
       return navigator.serviceWorker.ready.then(function (reg) {
         return reg.pushManager.getSubscription().then(function (sub) {
           if (sub) return sub;
           return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(CFG.vapidPublicKey) });
         });
-      });
-    }).then(function (sub) {
-      if (!sub) return;
-      return Promise.all([uidPromise, Promise.resolve(sub.toJSON())]).then(function (vals) {
-        var uid = vals[0], json = vals[1];
-        if (!uid || !sb) return;
-        return sb.from("push_subscriptions").upsert({
-          user_id: uid,
-          endpoint: json.endpoint,
-          p256dh: json.keys && json.keys.p256dh,
-          auth: json.keys && json.keys.auth,
-          user_agent: navigator.userAgent
-        }, { onConflict: "endpoint" }).then(function (res) {
-          if (res.error) { pushErr(res.error); toast("알림 설정을 저장하지 못했어요."); return; }
-          toast("새 메시지 알림을 받기로 했어요.");
+      }).then(function (sub) {
+        if (!sub) return null;
+        return Promise.all([uidPromise, Promise.resolve(sub.toJSON())]).then(function (vals) {
+          var uid = vals[0], json = vals[1];
+          if (!uid || !sb) return null;
+          return sb.from("push_subscriptions").upsert({
+            user_id: uid,
+            endpoint: json.endpoint,
+            p256dh: json.keys && json.keys.p256dh,
+            auth: json.keys && json.keys.auth,
+            user_agent: navigator.userAgent
+          }, { onConflict: "endpoint" }).then(function (res) {
+            if (res.error) { pushErr(res.error); toast("알림 설정을 저장하지 못했어요."); return; }
+            toast("새 메시지 알림을 켰어요. 새 메시지가 오면 알림으로 알려 드려요.");
+          });
         });
       });
     }).catch(function (e) { pushErr(e); toast("알림 설정에 실패했어요. 잠시 후 다시 시도해 주세요."); });
