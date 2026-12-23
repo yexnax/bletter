@@ -83,7 +83,6 @@
   var sourceNames = {};
 
   var state = {
-    scope: "domestic",   // "domestic"(국내 협업) | "global"(글로벌 협업)
     q: "",
     channels: new Set(),
     types: new Set(),
@@ -283,7 +282,6 @@
           ALL.push(c);
         });
         restoreFromURL();
-        applyScopeUI();
         computeCounts();
         updateStats(data);
         buildFilterChips();
@@ -322,31 +320,18 @@
     ].join(" ").toLowerCase();
   }
 
-  function scopeBase() {
-    // 국내 협업 = 한국어 캠페인(국내 사이트 + 온다코리아·피클리) / 글로벌 협업 = 샤오홍슈 채널 라이브 캠페인(4곳)
-    if (state.scope === "global") {
-      return ALL.filter(function (c) { return (c.channels || []).indexOf("샤오홍슈") !== -1; });
-    }
-    return ALL.filter(function (c) { return c.lang !== "en"; });
-  }
+  // 상단 메뉴는 협업 · 라운지 2개 — '협업' 화면은 진행 중인 모든 캠페인(국내·해외·샤오홍슈 포함)을
+  // 한 번에 보여 주고, 채널 필터(샤오홍슈) · 지역 필터(해외)로 좁힌다. (옛 '글로벌 협업' 별도 범위 없음)
 
   function computeCounts() {
     counts = { channel: {}, type: {}, region: {}, source: {}, category: {} };
-    scopeBase().forEach(function (c) {
+    ALL.forEach(function (c) {
       (c.channels || []).forEach(function (v) { counts.channel[v] = (counts.channel[v] || 0) + 1; });
       (c.types || []).forEach(function (v) { counts.type[v] = (counts.type[v] || 0) + 1; });
       (c.regions || []).forEach(function (v) { counts.region[v] = (counts.region[v] || 0) + 1; });
       counts.source[c.source] = (counts.source[c.source] || 0) + 1;
       if (c.category) counts.category[c.category] = (counts.category[c.category] || 0) + 1;
       if (c._overseas) counts.region["해외"] = (counts.region["해외"] || 0) + 1; // 지역 필터 안의 '해외' 옵션
-    });
-  }
-
-  function applyScopeUI() {
-    $$(".scope-tab").forEach(function (b) {
-      var on = b.dataset.scope === state.scope;
-      b.setAttribute("aria-selected", on ? "true" : "false");
-      b.classList.toggle("is-active", on);
     });
   }
 
@@ -400,7 +385,7 @@
     if (!wrap) return;
     wrap.innerHTML = "";
     // [전체] — 채널 필터를 하나도 고르지 않았을 때 활성. 누르면 채널 선택을 모두 해제한다.
-    var all = makeChip("", "전체", scopeBase().length, state.channels.size === 0);
+    var all = makeChip("", "전체", ALL.length, state.channels.size === 0);
     all.classList.add("chip-all");
     all.dataset.all = "1";
     all.setAttribute("aria-label", "전체 채널 보기");
@@ -453,7 +438,7 @@
   // 필터 칩 숫자(facet counts): 자기 그룹의 선택만 빼고 나머지 현재 조건(검색어·뷰·다른 필터)을
   // 모두 적용한 실제 결과 건수. 클릭했을 때 나오는 결과 수와 100% 일치한다.
   function applyFacetCounts() {
-    var base = scopeBase();
+    var base = ALL;
     var facets = { channel: {}, type: {}, region: {}, source: {}, category: {}, channelAll: 0 };
     // 칩으로 존재하는 모든 지역 값 (스코프 전체 기준)
     var regionChipValues = Object.keys(counts.region || {});
@@ -499,8 +484,8 @@
     if (state.sort === "reward") state.sort = "cash"; // 예전 '포인트 높은순' 링크 → 통합 정렬
     if (!$("#sortSelect").querySelector('option[value="' + state.sort + '"]')) state.sort = "cash";
     $("#sortSelect").value = state.sort;
-    var view = p.get("view");
-    state.scope = (view === "global") ? "global" : "domestic";
+    // 옛 '글로벌 협업' 탭 링크(?view=global) 호환 — 통합 '협업' 화면에서 샤오홍슈 채널 필터를 자동 선택
+    if (p.get("view") === "global") state.channels.add("샤오홍슈");
     ["ch", "type", "region", "site", "cat"].forEach(function (key) {
       var raw = p.get(key);
       if (!raw) return;
@@ -520,7 +505,6 @@
 
   function syncURL() {
     var p = new URLSearchParams();
-    if (state.scope === "global") p.set("view", "global");
     if (state.q) p.set("q", state.q);
     if (state.channels.size) p.set("ch", Array.from(state.channels).join(","));
     if (state.categories.size) p.set("cat", Array.from(state.categories).join(","));
@@ -655,7 +639,7 @@
   function apply(options) {
     options = options || {};
     var sortFn = SORTERS[state.sort] || SORTERS.cash;
-    FILTERED = scopeBase().filter(function (c) { return matches(c); });
+    FILTERED = ALL.filter(function (c) { return matches(c); });
     FILTERED.sort(sortFn);
 
     var grid = $("#cardGrid");
@@ -688,7 +672,7 @@
   function updateSummary() {
     var el = $("#resultSummary");
     if (!el) return;
-    var total = scopeBase().length;
+    var total = ALL.length;
     var html = '캠페인 <strong class="rs-num">' + fmt(FILTERED.length) + "</strong>";
     if (state.q) html += ' <span class="rs-q">· “' + escapeHtml(state.q) + '”</span>';
     if (total !== FILTERED.length) html += ' <span class="result-of">/ 전체 ' + fmt(total) + "</span>";
@@ -1161,20 +1145,6 @@
     bindFilterWrap("#typeFilter", "types");
     bindFilterWrap("#regionFilter", "regions");
     bindFilterWrap("#siteFilter", "sources");
-
-    $$(".scope-tab").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var sc = b.dataset.scope;
-        if (!sc || sc === state.scope) return;
-        state.scope = sc;
-        state.regions.delete("해외"); // 지역 '해외' 옵션은 국내 협업(해외 캠페인) 전용 — 범위를 바꾸면 해제
-        rendered = 0;
-        applyScopeUI();
-        computeCounts();
-        buildFilterChips();
-        apply();
-      });
-    });
 
     $("#sortSelect").addEventListener("change", function (e) {
       state.sort = e.target.value === "reward" ? "cash" : e.target.value;

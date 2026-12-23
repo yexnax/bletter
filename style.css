@@ -1208,10 +1208,10 @@ body.modal-open { overflow: hidden; }
 }
 
 @media (max-width: 720px) {
-  /* 헤더 메뉴(국내 협업·글로벌 협업·라운지·가이드·소개서) 5개가 360px 폭에서도 한 줄에 들어가도록 */
-  .header-nav { gap: 8px; }
+  /* 헤더 메뉴(협업·라운지 2개 + 1:1 채팅·계정 칩)가 360px 폭에서도 여유롭게 한 줄에 들어가도록 */
+  .header-nav { gap: 12px; }
   .scope-tabs { gap: 8px; }
-  .nav-link { font-size: 11px; letter-spacing: -.03em; }
+  .nav-link { font-size: 13px; letter-spacing: -.03em; }
   .guide-hero { padding: 42px 0 28px; }
   .guide-hero-title { font-size: clamp(28px, 8vw, 36px); }
   .guide-hero-lead { font-size: 14.5px; }
@@ -1239,9 +1239,9 @@ body.modal-open { overflow: hidden; }
 }
 
 @media (max-width: 380px) {
-  .header-nav { gap: 6px; }
+  .header-nav { gap: 8px; }
   .scope-tabs { gap: 6px; }
-  .nav-link { font-size: 10px; letter-spacing: -.035em; }
+  .nav-link { font-size: 12px; letter-spacing: -.035em; }
   .brand-word { font-size: 17px; }
 }
 
@@ -1471,8 +1471,8 @@ body.modal-open { overflow: hidden; }
   .auth-chip-name, .auth-chip-sep, .auth-chip-dot { display: none; }
 }
 @media (min-width: 381px) and (max-width: 720px) {
-  /* 390px대에서도 6메뉴+인증 칩이 컨테이너 안쪽 여백까지 지키도록 메뉴 글자를 살짝 줄임 */
-  .header-nav .nav-link { font-size: 10.5px; }
+  /* 390px대에서도 협업·라운지 2메뉴 + 1:1 채팅 + 계정 칩이 컨테이너 안쪽 여백까지 지키며 한 줄에 */
+  .header-nav .nav-link { font-size: 13px; }
 }
 @media (max-width: 380px) {
   .header-nav { gap: 5px; }
