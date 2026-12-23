@@ -39,9 +39,10 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="./style.css?v=20261223-guide1">
-  <script src="./config.js?v=20261223-guide1" defer></script>
-  <script src="./app.js?v=20261223-guide1" defer></script>
+  <link rel="stylesheet" href="./style.css?v=20261223-pwa1">
+  <script src="./config.js?v=20261223-pwa1" defer></script>
+  <script src="./app.js?v=20261223-pwa1" defer></script>
+  <script src="./pwa.js?v=20261223-pwa1" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#results">본문 바로가기</a>
@@ -130,6 +131,11 @@
           <p class="result-summary" id="resultSummary">캠페인을 불러오는 중…</p>
         </div>
         <div class="toolbar-right">
+          <button type="button" class="chip shortcut-chip" id="shortcutOpen" aria-haspopup="dialog" aria-controls="shortcutModal">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+            <span>앱 전용<span class="sc-chip-long"> 바로가기</span></span>
+            <span class="count" id="shortcutCount">0</span>
+          </button>
           <select id="sortSelect" class="sort-select" aria-label="정렬 기준">
             <option value="deadline">마감임박순</option>
             <option value="popular">인기순</option>
@@ -235,6 +241,29 @@
       </div>
     </div>
   </div>
+
+  <!-- 앱 전용·로그인 고원고료 플랫폼 바로가기 모달 (config.js appShortcuts) -->
+  <div class="modal-backdrop" id="shortcutModal" hidden>
+    <div class="modal shortcut-modal" role="dialog" aria-modal="true" aria-labelledby="shortcutModalTitle" aria-describedby="shortcutModalDesc" tabindex="-1">
+      <button type="button" class="modal-close" id="shortcutModalClose" aria-label="앱 전용 바로가기 닫기">×</button>
+      <div class="shortcut-modal-head">
+        <p class="shortcut-eyebrow">APP · LOGIN ONLY</p>
+        <h2 class="shortcut-modal-title" id="shortcutModalTitle">앱 전용·로그인 고원고료 플랫폼</h2>
+        <p class="shortcut-modal-desc" id="shortcutModalDesc">자동 수집이 안 되는 앱·로그인 전용 사이트로 바로 연결됩니다. 새 창에서 열립니다.</p>
+      </div>
+      <div class="shortcut-list" id="shortcutList"></div>
+    </div>
+  </div>
+
+  <!-- 0원 PWA 설치 버튼 (앱으로 설치되면 자동 숨김) -->
+  <div class="pwa-install-wrap" id="pwaInstallWrap" hidden>
+    <button type="button" class="pwa-install" id="pwaInstall" aria-label="브레터 앱 설치">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>
+      <span>앱 설치</span>
+    </button>
+    <button type="button" class="pwa-install-x" id="pwaInstallDismiss" aria-label="앱 설치 버튼 숨기기">×</button>
+  </div>
+  <div class="pwa-guide" id="pwaGuide" role="status" aria-live="polite" hidden></div>
 
   <button type="button" class="to-top" id="toTop" aria-label="맨 위로" hidden>↑</button>
 

@@ -20,6 +20,7 @@
     contactEmail: "",
     dataUrl: "./data/campaigns.json",
     popularKeywords: [],
+    appShortcuts: [],
     adsense: { enabled: false, client: "", slots: { top: "", infeed: "", sidebar: "" } },
     sponsor: { enabled: false, label: "스폰서", title: "", text: "", link: "", image: "" }
   }, window.SITE_CONFIG || {});
@@ -344,6 +345,32 @@
         '<span class="sc-elig">' + escapeHtml(s.eligibility || "") + "</span>" +
         '<span class="sc-link">로그인 필요 · 바로가기 →</span>';
       grid.appendChild(a);
+    });
+  }
+
+  function renderAppShortcuts() {
+    var list = $("#shortcutList");
+    var items = CFG.appShortcuts || [];
+    var countEl = $("#shortcutCount");
+    if (countEl) countEl.textContent = String(items.length);
+    var openBtn = $("#shortcutOpen");
+    if (openBtn) openBtn.hidden = items.length === 0;
+    if (!list) return;
+    list.innerHTML = "";
+    items.forEach(function (s) {
+      var a = document.createElement("a");
+      a.className = "appsc-card";
+      a.href = s.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      var tagCls = s.tag === "앱 전용" ? "appsc-tag-app" : "appsc-tag-login";
+      a.innerHTML =
+        '<span class="appsc-top"><span class="appsc-tag ' + tagCls + '">' + escapeHtml(s.tag || "로그인") + "</span>" +
+        '<span class="appsc-arrow" aria-hidden="true">↗</span></span>' +
+        '<strong class="appsc-name">' + escapeHtml(s.name || "") + "</strong>" +
+        '<span class="appsc-note">' + escapeHtml(s.note || "") + "</span>" +
+        '<span class="appsc-go">바로가기 →</span>';
+      list.appendChild(a);
     });
   }
 
@@ -1209,14 +1236,65 @@
     if (location.hash === "#about") openAboutModal();
   }
 
+  /* ------------------------------------------ shortcut modal --- */
+  var shortcutModal = null;
+  var shortcutLastFocus = null;
+
+  function openShortcutModal() {
+    if (!shortcutModal || !shortcutModal.hidden) return;
+    shortcutLastFocus = document.activeElement;
+    shortcutModal.hidden = false;
+    document.body.classList.add("modal-open");
+    var closeBtn = $("#shortcutModalClose");
+    if (closeBtn && closeBtn.focus) closeBtn.focus();
+  }
+
+  function closeShortcutModal() {
+    if (!shortcutModal || shortcutModal.hidden) return;
+    shortcutModal.hidden = true;
+    document.body.classList.remove("modal-open");
+    if (shortcutLastFocus && shortcutLastFocus.focus) {
+      try { shortcutLastFocus.focus(); } catch (e) { /* noop */ }
+    }
+    shortcutLastFocus = null;
+  }
+
+  function initShortcutModal() {
+    shortcutModal = $("#shortcutModal");
+    var openBtn = $("#shortcutOpen");
+    if (openBtn) openBtn.addEventListener("click", function () { openShortcutModal(); });
+    if (!shortcutModal) return;
+    var closeBtn = $("#shortcutModalClose");
+    if (closeBtn) closeBtn.addEventListener("click", closeShortcutModal);
+    shortcutModal.addEventListener("click", function (e) {
+      if (e.target === shortcutModal) closeShortcutModal();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (shortcutModal.hidden) return;
+      if (e.key === "Escape" || e.key === "Esc") { closeShortcutModal(); return; }
+      if (e.key === "Tab") {
+        var focusables = $$('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])', shortcutModal);
+        if (!focusables.length) return;
+        var first = focusables[0], last = focusables[focusables.length - 1];
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === shortcutModal)) {
+          e.preventDefault(); last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault(); first.focus();
+        }
+      }
+    });
+  }
+
   /* ------------------------------------------------------------- init */
   function init() {
     applyConfig();
     renderShortcuts();
+    renderAppShortcuts();
     // 광고 설정이 켜져 있을 때만 광고 슬롯을 화면에 노출한다.
     document.documentElement.classList.toggle("ads-on", adsActive());
     bindEvents();
     initAboutModal();
+    initShortcutModal();
     // 정적 광고 슬롯(상단·사이드바) 채우기 — 설정 전이면 숨김
     $$(".ad-slot[data-ad]").forEach(function (el) { fillAdSlot(el); });
     loadData();

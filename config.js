@@ -76,6 +76,84 @@ window.SITE_CONFIG = {
     }
   ],
 
+  // ── 앱 전용 · 로그인 고원고료 플랫폼 바로가기 (자동 수집 불가) ──
+  //   메인 필터 바의 `앱 전용 바로가기` 칩 → 모달 카드로 표시됩니다.
+  //   tag: "앱 전용" | "로그인"  ·  URL은 2026-12-23 실제 접속 확인 완료.
+  appShortcuts: [
+    {
+      name: "오늘룩",
+      tag: "앱 전용",
+      note: "여행·뷰티·푸드 협찬 캠페인 — 목록은 전용 앱에서만 확인",
+      url: "https://www.oneulook.com/"
+    },
+    {
+      name: "네이버 브랜드커넥트",
+      tag: "로그인",
+      note: "네이버 로그인·크리에이터 승인 후 브랜드 협업 캠페인 확인",
+      url: "https://brandconnect.naver.com/"
+    },
+    {
+      name: "무신사 체험단",
+      tag: "앱 전용",
+      note: "무신사 앱·로그인에서 패션·뷰티 체험단 신청",
+      url: "https://www.musinsa.com/preuser/main"
+    },
+    {
+      name: "올리브영 체험단",
+      tag: "로그인",
+      note: "뷰티 체험단 이벤트 — 로그인 후 신청",
+      url: "https://www.oliveyoung.co.kr/store/main/getEventList.do?evtType=100"
+    },
+    {
+      name: "글로우픽",
+      tag: "로그인",
+      note: "뷰티 리뷰어 체험단 — 앱·로그인 후 신청",
+      url: "https://www.glowpick.com/events"
+    },
+    {
+      name: "크넥 HOWLAB",
+      tag: "로그인",
+      note: "K-뷰티 크리에이터 브랜드 협업 매칭",
+      url: "https://cnec.co.kr/"
+    },
+    {
+      name: "인플리",
+      tag: "로그인",
+      note: "릴스 유가 협업 — 브랜드를 골라 원고료를 받고 제작",
+      url: "https://inflee.co/reels"
+    },
+    {
+      name: "뮤즈바이",
+      tag: "로그인",
+      note: "숏폼 최적화 인플루언서 마케팅 캠페인",
+      url: "https://museby.co.kr/"
+    },
+    {
+      name: "곰곰 GOMGOM",
+      tag: "로그인",
+      note: "무료 협찬부터 원고료 캠페인까지 — 가입 후 제안 확인",
+      url: "https://gomgom.ai/influencer"
+    },
+    {
+      name: "인디스탈플레이",
+      tag: "로그인",
+      note: "패션 스타일 플레이 캠페인 — 로그인 후 참여",
+      url: "https://www.indistal.com/plays"
+    },
+    {
+      name: "캐스틱 Castik",
+      tag: "로그인",
+      note: "캐스팅·오디션·배우·모델·크리에이터 플랫폼",
+      url: "https://castik.co.kr/"
+    },
+    {
+      name: "공팔리터 08L",
+      tag: "로그인",
+      note: "리뷰가 수익이 되는 리뷰 수익화 플랫폼",
+      url: "https://www.08liter.com/"
+    }
+  ],
+
   // ── Google AdSense ──────────────────────────────────────────────
   // 승인 후 client(예: "ca-pub-1234567890123456")와 슬롯 ID(data-ad-slot 숫자)를 넣고 enabled: true
   //   → app.js의 adsActive()가 true가 되어 html.ads-on이 붙고, ensureAdsense()가

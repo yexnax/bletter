@@ -8,9 +8,10 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait-primary",
-  "background_color": "#FFFDF2",
-  "theme_color": "#FFE875",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
   "categories": ["business", "productivity", "lifestyle"],
   "icons": [
     {
@@ -30,6 +31,22 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "협업 실전 가이드",
+      "short_name": "가이드",
+      "description": "원고료 협상·광고 표기·캠페인 고르기 6편",
+      "url": "./guide.html",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "브레터 소개서",
+      "short_name": "소개서",
+      "description": "브레터 소개와 협업·제휴 안내",
+      "url": "./about.html",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }
