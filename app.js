@@ -321,42 +321,6 @@
       b.setAttribute("aria-selected", on ? "true" : "false");
       b.classList.toggle("is-active", on);
     });
-    // 글로벌 협업 탭 맨 아래의 접힌 바로가기 (기본 접힘)
-    var fold = $("#shortcutFold");
-    if (fold) {
-      fold.hidden = state.scope !== "global";
-      if (state.scope !== "global") fold.open = false;
-    }
-  }
-
-  function renderShortcuts() {
-    var list = $("#shortcutList");
-    if (!list) return;
-    list.innerHTML = "";
-    var items = CFG.globalShortcuts || [];
-    var countEl = $("#shortcutCount");
-    if (countEl) countEl.textContent = String(items.length);
-    items.forEach(function (s) {
-      var li = document.createElement("li");
-      li.className = "shortcut-item";
-      var rk = s.rewardKind || "";
-      var note = s.note || "";
-      var elig = s.eligibility || "";
-      li.innerHTML =
-        '<a class="shortcut-row" href="' + escapeAttr(s.url || "#") + '" target="_blank" rel="noopener noreferrer">' +
-          '<span class="shortcut-info">' +
-            '<span class="shortcut-line1">' +
-              '<strong class="shortcut-name">' + escapeHtml(s.name || "") + "</strong>" +
-              '<span class="sc-channel">' + escapeHtml(s.channel || "") + "</span>" +
-              (rk ? '<span class="rk-tag ' + (REWARD_KIND_CLASS[rk] || "") + '">' + escapeHtml(rk) + "</span>" : "") +
-            "</span>" +
-            (note ? '<span class="sc-note" title="' + escapeAttr(note) + '">' + escapeHtml(note) + "</span>" : "") +
-            (elig ? '<span class="sc-elig" title="' + escapeAttr(elig) + '">' + escapeHtml(elig) + "</span>" : "") +
-          "</span>" +
-          '<span class="shortcut-go" aria-hidden="true">→</span>' +
-        "</a>";
-      list.appendChild(li);
-    });
   }
 
   function updateStats(data) {
@@ -1226,7 +1190,6 @@
   /* ------------------------------------------------------------- init */
   function init() {
     applyConfig();
-    renderShortcuts();
     // 광고 설정이 켜져 있을 때만 광고 슬롯을 화면에 노출한다.
     document.documentElement.classList.toggle("ads-on", adsActive());
     bindEvents();
