@@ -58,6 +58,15 @@
     ["지역", "Region", "地区", "地域"],
     ["사이트", "Site", "站点", "サイト"],
     ["초기화", "Reset", "重置", "リセット"],
+    ["검색", "Search", "搜索", "検索"],
+    ["AD · 광고 영역", "AD · Ad space", "AD · 广告位", "AD · 広告枠"],
+    ["브랜드 광고·등록", "Brand ads & listing", "品牌广告·入驻", "ブランド広告・掲載"],
+    ["이 자리에 브랜드 캠페인을 올려 보세요", "Put your brand campaign right here", "在这里投放您的品牌活动", "この枠にブランドキャンペーンを掲載しませんか"],
+    ["협업을 찾는 크리에이터에게 상단 추천 슬롯·직접 등록으로 바로 도달하세요.", "Reach creators looking for collabs right away with a featured slot or direct listing.", "通过顶部推荐位·直接入驻，直达正在寻找合作的创作者。", "コラボを探すクリエイターに、上部のおすすめ枠・直接掲載ですぐリーチ。"],
+    ["비즈니스 페이지 보기 →", "View business page →", "查看商务页面 →", "ビジネスページを見る →"],
+    ["브랜드 광고·등록 — 이 자리에 브랜드 캠페인을 올려 보세요 — 비즈니스 페이지 보기", "Brand ads & listing — Put your brand campaign right here — View business page", "品牌广告·入驻 — 在这里投放您的品牌活动 — 查看商务页面", "ブランド広告・掲載 — この枠にブランドキャンペーンを掲載しませんか — ビジネスページを見る"],
+    ["운영: 아르스 · 예나", "Operated by Ars · Yena", "运营：Ars · Yena", "運営：アルス・イェナ"],
+    ["국내 크리에이터·인플루언서 협업·협찬 캠페인과 샤오홍슈·글로벌 협업 캠페인을 한곳에서 모아 검색할 수 있는 무료 레터입니다.", "A free letter that collects Korean creator/influencer collaboration campaigns and Xiaohongshu/global campaigns in one place to search.", "一站式汇集韩国创作者·网红合作·赞助活动与小红书·全球合作活动的免费信函。", "韓国のクリエイター・インフルエンサーのコラボ・キャンペーンと小红书・グローバルキャンペーンを一か所に集めて検索できる無料レターです。"],
     ["전체", "All", "全部", "すべて"],
     ["정렬 기준", "Sort by", "排序方式", "並び順"],
     ["수익 높은순", "Highest pay", "报酬从高到低", "報酬が高い順"],
@@ -371,7 +380,20 @@
     [/^(.+)님 · (.+)$/, ["$1 · $2", "$1 · $2", "$1 さん · $2"]]
   ];
 
+  var WD_EN = { "일": "Sunday", "월": "Monday", "화": "Tuesday", "수": "Wednesday", "목": "Thursday", "금": "Friday", "토": "Saturday" };
+  var WD_ZH = { "일": "星期日", "월": "星期一", "화": "星期二", "수": "星期三", "목": "星期四", "금": "星期五", "토": "星期六" };
+  var WD_JA = { "일": "日", "월": "月", "화": "火", "수": "水", "목": "木", "금": "金", "토": "土" };
+  var MO_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
   function applyPattern(lang, trimmed) {
+    // 라운지 편지 날짜: "2026년 12월 23일 수요일" → Wednesday, December 23, 2026 / 2026年12月23日 星期三 / 2026年12月23日(水)
+    var dm = /^(\d{4})년 (\d{1,2})월 (\d{1,2})일 ([일월화수목금토])요일$/.exec(trimmed);
+    if (dm) {
+      var y = dm[1], mo = Number(dm[2]), da = Number(dm[3]), wd = dm[4];
+      if (lang === "en") return WD_EN[wd] + ", " + MO_EN[mo - 1] + " " + da + ", " + y;
+      if (lang === "zh") return y + "年" + mo + "月" + da + "日 " + WD_ZH[wd];
+      return y + "年" + mo + "月" + da + "日(" + WD_JA[wd] + ")";
+    }
     var idx = lang === "en" ? 0 : (lang === "zh" ? 1 : 2);
     for (var i = 0; i < PATTERNS.length; i++) {
       var m = PATTERNS[i][0].exec(trimmed);
