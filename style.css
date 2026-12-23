@@ -308,7 +308,8 @@ html:not(.ads-on) .ad-slot { display: none; }
 }
 .thumb-dday.hot, .thumb-dday.always { background: rgba(255, 255, 255, .93); color: var(--ink); }
 
-/* 우하단 금액/포인트 클러스터 — 페이백 캠페인은 [다크 잉크 '페이백'] 칩을 금액 칩 바로 앞에 나란히 붙인다 */
+/* 우하단 금액/포인트 클러스터 — 페이백 캠페인은 [화이트·쿨그레이 '페이백'][화이트 '₩금액'] 세트로,
+   버터옐로는 순수 원고료·수익 확정 카드 전용으로 남긴다(노란색만 골라 보면 페이백을 100% 피해갈 수 있게). */
 .thumb-rewards {
   position: absolute; right: 10px; bottom: 10px; z-index: 2;
   display: inline-flex; align-items: center; gap: 4px;
@@ -327,10 +328,18 @@ html:not(.ads-on) .ad-slot { display: none; }
   font-family: var(--font); font-weight: 600; font-size: 11px;
   -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
 }
+/* 페이백 칩은 페이백 카드([data-payback="1"])에만 렌더된다 — 화이트·쿨그레이 세트 */
 .thumb-badge.thumb-payback {
   height: 27px; padding: 0 8px; border-radius: 6px;
-  background: var(--ink); color: #fff;
+  background: #F4F4F5; color: #52525B; border: 1px solid #D4D4D8;
+  box-shadow: 0 2px 8px rgba(24, 24, 27, .10);
   font-family: var(--font); font-size: 12px; font-weight: 800; letter-spacing: .01em;
+}
+/* 페이백 카드의 금액 칩은 버터옐로 금지 → 화이트 + 쿨그레이 600 (비페이백 순수 수익 카드는 기존 버터옐로 유지) */
+.card[data-payback="1"] .thumb-badge.thumb-reward:not(.thumb-source) {
+  background: #FFFFFF; color: #52525B; border: 1px solid #E4E4E7;
+  box-shadow: 0 2px 8px rgba(24, 24, 27, .10);
+  font-weight: 800; font-variant-numeric: tabular-nums;
 }
 
 .card-body { display: flex; flex-direction: column; flex: 1; min-width: 0; padding: 15px 16px 14px; }
@@ -359,6 +368,8 @@ html:not(.ads-on) .ad-slot { display: none; }
   font-family: var(--font-en); font-size: 15px; font-weight: 800; letter-spacing: -.01em; color: var(--ink);
   white-space: nowrap; font-variant-numeric: tabular-nums;
 }
+/* 페이백 카드 하단 금액은 한 톤 낮춘 쿨그레이 500 — 비페이백의 진한 잉크(#18181B)와 확실히 구분 */
+.card[data-payback="1"] .card-amount { color: #71717A; }
 .card-apply {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
   height: 28px; padding: 0 12px;
@@ -457,7 +468,7 @@ html:not(.ads-on) .ad-slot { display: none; }
   border-radius: 5px; border: 1px solid transparent; white-space: nowrap;
 }
 .rk-tag.rk-paid { background: var(--butter-200); color: var(--ink); font-weight: 800; }
-.rk-tag.rk-payback { background: var(--ink); color: #fff; font-weight: 800; }
+.rk-tag.rk-payback { background: #F4F4F5; color: #52525B; border-color: #D4D4D8; font-weight: 800; }
 .rk-tag.rk-offer { background: var(--bg-soft); color: var(--ink-2); border-color: var(--line); }
 .rk-tag.rk-gift { background: transparent; color: var(--muted); border-color: var(--line); }
 
