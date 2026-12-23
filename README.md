@@ -407,6 +407,19 @@ python3 scripts/validate_data.py data/campaigns.json
 | 보존 | AdSense 메타·스크립트·`ads.txt`·`config.js`(`adsense.enabled:false`, `houseCard`, `supabase`) 그대로 |
 | 캐시 | 전 페이지 `?v=20261223-mail1`, `sw.js` `bletter-v13` |
 
+### 2026-12-23 (12) 라운지 개편 — 물물교환 사진 첨부 · 면책 한 줄 · 1:1 채팅 골격 · PWA 푸시
+
+| 항목 | 결과 |
+| --- | --- |
+| 물물교환 사진 첨부 | 글쓰기 모달 물물교환 탭에 `사진 첨부 (최대 4장)` UI — 파일 선택 즉시 미리보기 썸네일 + 삭제 `×` + 카운트(`0 / 4`) + 선택 시 canvas 리사이즈 **최대 1280px JPEG(품질 0.82)** 압축(`resizeImageToJpeg`). `supabase-config.js` `images:true`일 때만 Storage `lounge-images` 버킷 업로드 + `lounge_images` 테이블 저장, 상세 모달·카드 썸네일 표시 |
+| 면책 문구 단순화 | 기존 `계약상 재판매·양도 금지…` 긴 문구 전부 삭제 → 체크박스 한 줄 **`교환은 당사자 간 책임임을 확인합니다.`** 로 통일 (쓰기 모달·탭 안내·상세 확인 박스·오류 메시지) |
+| 1:1 채팅 골격 | `1:1 채팅` 진입 버튼: 히어로 · 게시판 헤더 · 플로팅 FAB · 글 상세 모달(다른 사람 글) + 알림(🔔) 버튼. `chat.js` 어댑터가 `chat_rooms`/`chat_messages` Realtime 구독·전송·안읽음·웹 푸시 구독까지 실제 Supabase 코드로 구현. `supabase-config.js`가 `enabled:false`인 동안에는 가짜 대화 없이 모든 버튼이 **`실시간 채팅 · 알림 오픈 준비 중이에요`** 토스트만 표시 |
+| contactMethod 기준 | 글쓰기 `연락 방법` = `chat(브레터 1:1 채팅)` · `instagram` · `openchat` · `email` · `other` 선택 + 연락처 입력 → 본문 `[연락 방법] 라벨 · 값` 으로 저장(기존 DB와 호환). `chat`은 채팅 활성화 전까지 `(오픈 준비 중)` 비활성. 상세 모달은 선택한 방법을 뱃지로 표시하고 `1:1 채팅` 버튼을 함께 제공 |
+| `supabase/schema.sql` | 무료 플랜 전체 스키마: `profiles` · `point_rules` · `point_ledger` · `lounge_posts`(+`contact_method`) · `lounge_images`(최대 4장 트리거) · `lounge_reports` · `chat_rooms` · `chat_messages` · `push_subscriptions` + 전 테이블 **RLS** + `storage.buckets` `lounge-images`(공개 읽기·인증 본인 폴더 쓰기) + `supabase_realtime` publication + RPC(`daily_checkin`·`apply_referral`·`bump_lounge_post`·`report_lounge_post`) |
+| PWA 푸시 핸들러 | `sw.js`에 `push`(보낸 사람 제목 · 미리보기 본문 · `roomId`로 채팅방 열기) / `notificationclick`(열린 라운지 탭 포커스 + `OPEN_CHAT` 메시지, 없으면 `lounge.html?chat=<roomId>` 새 창) 추가. 캐시 `bletter-v14`(+1), precache에 `supabase-config.js`·`chat.js` 추가 |
+| 보존 | 디자인 2번(화이트 + 버터옐로 5%) · 헤더 4메뉴 · AdSense 메타/스크립트 · `crawl.yml` · `contactEmail`(`ad@bletter.kr`) 그대로 |
+| 캐시 | 라운지·전 페이지 `style.css` `?v=20261223-chat1`, `sw.js` `bletter-v14` |
+
 ---
 
 ## 10. 남은 일 / 다음 단계

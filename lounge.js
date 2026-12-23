@@ -1,5 +1,10 @@
 /* =========================================================
-   브레터 라운지 (lounge.html) — 실제 게시판 · 오늘의 레터 열기 · 포인트
+   브레터 라운지 (lounge.html) — 실제 게시판 · 오늘의 레터 열기 · 포인트 · 물물교환 사진 · 1:1 채팅 진입
+   - 물물교환 사진: 파일 선택 즉시 미리보기(최대 4장, 삭제 ×) → canvas 리사이즈 최대 1280px JPEG 압축
+     → supabase-config.js 의 images:true 일 때만 storage 'lounge-images' 업로드 + lounge_images 저장
+   - 면책 문구: ‘교환은 당사자 간 책임임을 확인합니다.’ 한 줄만 사용
+   - 1:1 채팅: window.BletterChat(chat.js) 어댑터 — supabase-config.js enabled:false 동안에는
+     가짜 동작 없이 "실시간 채팅 · 알림 오픈 준비 중이에요" 안내만 띄웁니다.
    - Supabase: lounge_posts / public_profiles / point_rules / RPC
      · daily_checkin()            — 오늘의 레터 열기 (하루 1회)
      · report_lounge_post(id, reason) — 신고
@@ -62,10 +67,57 @@
     authors: {},
     loaded: false,
     loading: false,
-    error: null
+    error: null,
+    postImages: {}
   };
 
   var CONTACT_MARK = "\n\n[연락 방법] ";
+
+  /* ---------------------------------------------- 실시간/사진/연락 방법 기준 */
+  var CFG_RT = window.BLETTER_SUPABASE || {};
+  var SOON_MSG = "실시간 채팅 · 알림 오픈 준비 중이에요";
+  var MAX_IMAGES = Number(CFG_RT.maxImages || 4);
+  var MAX_IMAGE_SIDE = Number(CFG_RT.maxImageSide || 1280);
+  var JPEG_QUALITY = Number(CFG_RT.jpegQuality || 0.82);
+
+  // 사진 저장소(lounge-images 버킷 + lounge_images 테이블)는 supabase-config.js 의 images:true 일 때만 씁니다.
+  function imagesReady() { return !!CFG_RT.images; }
+  function chatMethodAvailable() {
+    return !!(window.BletterChat && window.BletterChat.isEnabled && window.BletterChat.isEnabled());
+  }
+
+  // contactMethod 기준 — 글 본문 [연락 방법] 마커 뒤에 "라벨 · 값" 으로 저장해 기존 DB·글과도 호환됩니다.
+  var CONTACT_METHODS = {
+    chat: { label: "브레터 1:1 채팅", placeholder: "앱 안에서 바로 대화해요", noValue: true },
+    instagram: { label: "인스타그램 DM", placeholder: "@아이디 (예: @yexna)" },
+    openchat: { label: "카카오 오픈채팅", placeholder: "오픈채팅 링크 (https://open.kakao.com/...)" },
+    email: { label: "이메일", placeholder: "name@example.com" },
+    other: { label: "기타", placeholder: "연락처를 적어 주세요" }
+  };
+  var CONTACT_ORDER = ["chat", "instagram", "openchat", "email", "other"];
+
+  function defaultContactMethod() {
+    return chatMethodAvailable() ? "chat" : "instagram";
+  }
+  function composeContact(methodKey, value) {
+    var m = CONTACT_METHODS[methodKey] || CONTACT_METHODS.other;
+    var v = String(value || "").trim();
+    if (m.noValue) return m.label;
+    return m.label + " · " + v;
+  }
+  function parseContact(contactText) {
+    var raw = String(contactText || "").trim();
+    if (!raw) return { key: "", label: "", value: "" };
+    for (var i = 0; i < CONTACT_ORDER.length; i++) {
+      var k = CONTACT_ORDER[i];
+      var m = CONTACT_METHODS[k];
+      if (raw === m.label) return { key: k, label: m.label, value: "" };
+      if (raw.indexOf(m.label + " · ") === 0) {
+        return { key: k, label: m.label, value: raw.slice(m.label.length + 3).trim() };
+      }
+    }
+    return { key: "", label: "", value: raw };
+  }
 
   /* ------------------------------------------------------------ date utils */
   function kstTodayStr() {
@@ -113,7 +165,7 @@
     var code = String((err && err.code) || "");
     if (/insufficient_points/i.test(m)) return "포인트가 부족해요.";
     if (/not_authenticated/i.test(m) || code === "PGRST301" || /jwt/i.test(m)) return "로그인이 만료됐어요. 다시 로그인해 주세요.";
-    if (/lounge_swap_requires_ack/i.test(m)) return "물물교환 글은 양도·교환 가능 여부 확인에 체크해야 등록할 수 있어요.";
+    if (/lounge_swap_requires_ack/i.test(m)) return "물물교환 글은 ‘교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.";
     if (/lounge_reward_only_together/i.test(m)) return "보상 포인트는 협찬 동행·촬영 품앗이 글에만 걸 수 있어요.";
     if (/cannot_report_own_post/i.test(m)) return "내 글은 신고할 수 없어요.";
     if (/already_reported/i.test(m)) return "이미 신고한 글이에요.";
@@ -299,6 +351,9 @@
             (closed ? '<span class="board-closed">마감</span>' : "") +
           "</span>" +
           '<strong class="board-title">' + esc(p.title) + "</strong>" +
+          ((state.postImages[p.id] && state.postImages[p.id][0] && state.postImages[p.id][0].url)
+            ? '<span class="board-thumb"><img src="' + esc(state.postImages[p.id][0].url) + '" alt="" loading="lazy"></span>'
+            : "") +
           '<span class="board-excerpt">' + esc(excerptOf(p.body)) + "</span>" +
           '<span class="board-foot">' +
             '<span class="board-author">' + esc(nick) + "</span>" +
@@ -316,8 +371,7 @@
         "보상 포인트를 걸면 에스크로로 잠기고, 글을 마감하거나 삭제하면 남은 보상이 자동으로 돌아와요.";
     }
     if (tab === "swap") {
-      return "<strong>협찬템 물물교환 — 등록 전 꼭 확인해 주세요.</strong> 계약상 재판매·양도 금지가 걸린 제품은 물물교환도 문제가 될 수 있어요. " +
-        "글을 등록할 때 ‘계약상 재판매·양도 금지 제품이 아니며, 교환은 당사자 간 책임임을 확인합니다.’ 체크가 필수이며, 교환은 당사자 간 책임입니다. " +
+      return "<strong>협찬템 물물교환 — 교환은 당사자 간 책임임을 확인합니다.</strong> " +
         "글 작성 수수료 <strong>" + fmtNum(rules.fee_post_swap) + "P</strong>.";
     }
     if (tab === "daily_talk") {
@@ -377,6 +431,25 @@
     }).catch(function (e) { pushErr(e); });
   }
 
+  function loadPostImages() {
+    if (!imagesReady() || !sb) return Promise.resolve();
+    var ids = state.posts.map(function (p) { return p.id; });
+    if (!ids.length) { state.postImages = {}; return Promise.resolve(); }
+    return sb.from("lounge_images")
+      .select("post_id,url,path,sort_order")
+      .in("post_id", ids)
+      .order("sort_order", { ascending: true })
+      .then(function (res) {
+        if (res.error) { pushErr(res.error); return; }
+        var map = {};
+        (res.data || []).forEach(function (img) {
+          if (!img || !img.post_id) return;
+          (map[img.post_id] = map[img.post_id] || []).push(img);
+        });
+        state.postImages = map;
+      }).catch(function (e) { pushErr(e); });
+  }
+
   function loadPosts() {
     if (!sb) {
       state.error = "연결을 불러오지 못했어요. 잠시 후 새로고침해 주세요.";
@@ -402,6 +475,9 @@
         state.loaded = true;
         state.loading = false;
         return loadAuthors();
+      })
+      .then(function () {
+        return loadPostImages();
       })
       .then(function () {
         renderBoard();
@@ -503,8 +579,16 @@
       if (p.swap_item_state) sw.push("상태: " + esc(p.swap_item_state));
       if (p.swap_keep_until) sw.push("유지 기간 종료일: " + esc(p.swap_keep_until));
       if (p.swap_allowed_note) sw.push("확인 메모: " + esc(p.swap_allowed_note));
-      sw.push("계약상 재판매·양도 금지 제품이 아니며, 교환은 당사자 간 책임임을 확인한 글입니다.");
+      sw.push("교환은 당사자 간 책임임을 확인합니다.");
       extra += '<div class="detail-box detail-box-swap"><span>물물교환 확인</span>' + sw.map(function (s) { return "<small>" + s + "</small>"; }).join("") + "</div>";
+    }
+
+    var imgs = state.postImages[p.id] || [];
+    if (imgs.length) {
+      extra += '<div class="detail-images" aria-label="첨부 사진">' + imgs.map(function (im) {
+        if (!im || !im.url) return "";
+        return '<a class="detail-image" href="' + esc(im.url) + '" target="_blank" rel="noopener"><img src="' + esc(im.url) + '" alt="첨부 사진" loading="lazy"></a>';
+      }).join("") + "</div>";
     }
 
     var actions = "";
@@ -515,6 +599,7 @@
       }
       actions += '<button type="button" class="detail-btn detail-btn-danger" id="detailDelete">삭제</button>';
     } else {
+      actions += '<button type="button" class="detail-btn detail-btn-chat" id="detailChatBtn">1:1 채팅</button>';
       actions += '<button type="button" class="detail-btn detail-btn-danger" id="detailReportBtn">신고</button>';
     }
 
@@ -530,7 +615,12 @@
           '<h2 class="detail-title" id="detailTitle">' + esc(p.title) + "</h2>" +
           '<p class="detail-meta">' + esc(nick) + " · " + esc(fmtFull(p.created_at)) + "</p>" +
           '<div class="detail-content">' + esc(parts.body).replace(/\n/g, "<br>") + "</div>" +
-          (parts.contact ? '<div class="detail-contact"><span>연락 방법</span><p>' + esc(parts.contact) + "</p></div>" : "") +
+          (parts.contact ? (function () {
+            var pc = parseContact(parts.contact);
+            var label = pc.label ? "연락 방법 · " + pc.label : "연락 방법";
+            var value = pc.key === "chat" ? "브레터 1:1 채팅으로 대화해요." : (pc.value || parts.contact);
+            return '<div class="detail-contact"><span>' + esc(label) + "</span><p>" + esc(value) + "</p></div>";
+          })() : "") +
           extra +
           '<div class="detail-actions">' + actions + "</div>" +
           '<p class="detail-msg" id="detailMsg" role="status" aria-live="polite"></p>' +
@@ -549,6 +639,14 @@
 
     var msgEl = $("#detailMsg");
     function say(t, isErr) { if (msgEl) { msgEl.textContent = t; msgEl.classList.toggle("is-error", !!isErr); } }
+
+    var chatBtn = $("#detailChatBtn");
+    if (chatBtn) {
+      chatBtn.addEventListener("click", function () {
+        if (window.BletterChat && window.BletterChat.openForPost) window.BletterChat.openForPost(p);
+        else toast(SOON_MSG);
+      });
+    }
 
     var bumpBtn = $("#detailBump");
     if (bumpBtn) {
@@ -638,6 +736,17 @@
     return Number(rules.fee_post_talk || 0);
   }
 
+  function contactMethodOptionsHTML() {
+    var chatOn = chatMethodAvailable();
+    var def = defaultContactMethod();
+    return CONTACT_ORDER.map(function (k) {
+      var m = CONTACT_METHODS[k];
+      var disabled = k === "chat" && !chatOn;
+      var label = m.label + (disabled ? " (오픈 준비 중)" : "");
+      return '<option value="' + k + '"' + (k === def ? " selected" : "") + (disabled ? " disabled" : "") + ">" + esc(label) + "</option>";
+    }).join("");
+  }
+
   function writeModalHTML(initialGroup) {
     return (
       '<div class="modal write-modal" role="dialog" aria-modal="true" aria-labelledby="writeTitle" tabindex="-1">' +
@@ -658,11 +767,6 @@
             "</div>" +
             '<label class="auth-field"><span>제목 <small>2~80자</small></span><input type="text" name="title" maxlength="80" placeholder="한 줄로 알려 주세요" required></label>' +
             '<label class="auth-field"><span>본문 <small>2~3,000자</small></span><textarea name="body" rows="6" maxlength="2800" placeholder="어떤 도움이나 교환이 필요한지 적어 주세요." required></textarea></label>' +
-            '<div class="write-row">' +
-              '<label class="auth-field"><span>지역 <small>선택</small></span><input type="text" name="location" maxlength="40" placeholder="예: 서울 성수"></label>' +
-              '<label class="auth-field"><span>연락 방법 <small>필수</small></span><input type="text" name="contact" maxlength="120" placeholder="오픈채팅 링크 · 인스타 DM · 이메일" required></label>' +
-            "</div>" +
-
             '<div class="write-reward" id="wmReward">' +
               '<label class="auth-field"><span>보상 포인트 <small>0~100,000P · 100P 단위</small></span>' +
                 '<input type="number" name="reward" min="0" max="100000" step="100" value="0" inputmode="numeric"></label>' +
@@ -671,18 +775,40 @@
 
             '<div class="write-swap" id="wmSwap" hidden>' +
               '<label class="write-check"><input type="checkbox" name="swapAck">' +
-                "<span>계약상 재판매·양도 금지 제품이 아니며, 교환은 당사자 간 책임임을 확인합니다.</span></label>" +
+                "<span>교환은 당사자 간 책임임을 확인합니다.</span></label>" +
+              '<div class="write-images" id="wmImages">' +
+                '<div class="write-images-head">' +
+                  '<span class="write-images-title">사진 첨부 <small>최대 ' + MAX_IMAGES + '장</small></span>' +
+                  '<span class="write-images-count" id="wmImageCount">0 / ' + MAX_IMAGES + "</span>" +
+                "</div>" +
+                '<div class="write-images-grid" id="wmImagePreview"></div>' +
+                '<label class="write-images-add" id="wmImageAdd">' +
+                  '<input type="file" id="wmImageInput" name="images" accept="image/*" multiple hidden>' +
+                  '<span class="write-images-plus" aria-hidden="true">＋</span><span>사진 추가</span>' +
+                "</label>" +
+                '<p class="write-hint" id="wmImageHint">' + (imagesReady()
+                  ? "선택한 사진은 최대 " + MAX_IMAGE_SIDE + "px JPEG로 자동 압축돼요."
+                  : "사진 저장소 오픈 준비 중 — 지금은 미리보기·압축까지만 돼요.") + "</p>" +
+              "</div>" +
               '<div class="write-row">' +
                 '<label class="auth-field"><span>제품 상태 <small>선택</small></span>' +
                   '<select name="itemState"><option value="">선택해 주세요</option><option>미개봉</option><option>미사용</option><option>사용감 적음</option><option>사용감 있음</option></select></label>' +
                 '<label class="auth-field"><span>유지 기간 종료일 <small>선택</small></span><input type="date" name="keepUntil"></label>' +
               "</div>" +
-              '<label class="auth-field"><span>양도·교환 확인 메모 <small>선택</small></span><input type="text" name="swapNote" maxlength="200" placeholder="예: 유지 기간 종료 후 양도 가능 확인"></label>' +
+              '<label class="auth-field"><span>확인 메모 <small>선택</small></span><input type="text" name="swapNote" maxlength="200" placeholder="예: 유지 기간 종료 후 교환 가능"></label>' +
             "</div>" +
 
             '<div class="write-rules" id="wmRules" hidden>' +
               "<strong>단순 홍보·맞팔 글은 금지돼요.</strong> 일상 동행·자유 토크 글은 <strong id=\"wmRulesFee\">300P</strong>가 차감되고, 신고가 누적된 글은 숨김 처리돼요." +
             "</div>" +
+
+            '<div class="write-row">' +
+              '<label class="auth-field"><span>지역 <small>선택</small></span><input type="text" name="location" maxlength="40" placeholder="예: 서울 성수"></label>' +
+              '<label class="auth-field"><span>연락 방법 <small>필수</small></span>' +
+                '<select name="contactMethod" id="wmContactMethod">' + contactMethodOptionsHTML() + "</select></label>" +
+            "</div>" +
+            '<label class="auth-field" id="wmContactValueWrap"><span id="wmContactValueLabel">연락처 <small>필수</small></span>' +
+              '<input type="text" name="contact" id="wmContactValue" maxlength="120" placeholder="@아이디 (예: @yexna)" required></label>' +
 
             '<div class="write-fee" id="wmFee">' +
               '<span>글 작성 수수료 <strong id="wmFeeVal">0P</strong></span>' +
@@ -699,6 +825,140 @@
         "</div>" +
       "</div>"
     );
+  }
+
+  /* ------------------------------------------- 이미지 첨부 (최대 4장 · canvas 압축) */
+  var writeImages = [];
+
+  function loadImageFromFile(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("image_load_failed")); };
+      img.src = url;
+    });
+  }
+
+  /* 업로드 전 canvas 리사이즈 — 최대 1280px JPEG 압축 헬퍼 */
+  function resizeImageToJpeg(file, maxSide, quality) {
+    maxSide = maxSide || MAX_IMAGE_SIDE;
+    quality = quality || JPEG_QUALITY;
+    return loadImageFromFile(file).then(function (img) {
+      var w = img.naturalWidth || img.width || 0;
+      var h = img.naturalHeight || img.height || 0;
+      if (!w || !h) throw new Error("image_empty");
+      var scale = Math.min(1, maxSide / Math.max(w, h));
+      var tw = Math.max(1, Math.round(w * scale));
+      var th = Math.max(1, Math.round(h * scale));
+      var canvas = document.createElement("canvas");
+      canvas.width = tw;
+      canvas.height = th;
+      var ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, tw, th);
+      ctx.drawImage(img, 0, 0, tw, th);
+      return new Promise(function (resolve, reject) {
+        canvas.toBlob(function (blob) {
+          if (!blob) { reject(new Error("image_compress_failed")); return; }
+          var reader = new FileReader();
+          reader.onload = function () {
+            resolve({
+              blob: blob,
+              dataUrl: String(reader.result || ""),
+              width: tw,
+              height: th,
+              name: String(file.name || "photo").replace(/\.[^.]+$/, "") + ".jpg"
+            });
+          };
+          reader.onerror = function () { reject(new Error("image_read_failed")); };
+          reader.readAsDataURL(blob);
+        }, "image/jpeg", quality);
+      });
+    });
+  }
+
+  function renderWriteImages() {
+    var grid = $("#wmImagePreview");
+    if (grid) {
+      grid.innerHTML = writeImages.map(function (im, i) {
+        return '<div class="write-image-item">' +
+          '<img src="' + esc(im.dataUrl) + '" alt="첨부 사진 ' + (i + 1) + '">' +
+          '<button type="button" class="write-image-x" data-img-remove="' + i + '" aria-label="사진 삭제">×</button>' +
+        "</div>";
+      }).join("");
+    }
+    var count = $("#wmImageCount");
+    if (count) count.textContent = writeImages.length + " / " + MAX_IMAGES;
+    var add = $("#wmImageAdd");
+    if (add) add.classList.toggle("is-full", writeImages.length >= MAX_IMAGES);
+    var input = $("#wmImageInput");
+    if (input) input.disabled = writeImages.length >= MAX_IMAGES;
+    updateFee();
+  }
+
+  function onPickImages() {
+    var input = $("#wmImageInput");
+    if (!input) return;
+    var files = Array.prototype.slice.call(input.files || []);
+    input.value = "";
+    if (!files.length) return;
+    var room = MAX_IMAGES - writeImages.length;
+    if (room <= 0) { showWriteMsg("사진은 최대 " + MAX_IMAGES + "장까지 첨부할 수 있어요.", true); return; }
+    var images = files.filter(function (f) { return /^image\//.test(f.type || ""); });
+    if (!images.length) { showWriteMsg("이미지 파일만 첨부할 수 있어요. (JPG · PNG · WebP)", true); return; }
+    var accepted = images.slice(0, room);
+    if (images.length > room) showWriteMsg("사진은 최대 " + MAX_IMAGES + "장까지 첨부할 수 있어요. " + room + "장만 추가했어요.", true);
+    Promise.all(accepted.map(function (f) {
+      return resizeImageToJpeg(f, MAX_IMAGE_SIDE, JPEG_QUALITY).catch(function (err) { pushErr(err); return null; });
+    })).then(function (list) {
+      list.forEach(function (im) { if (im && writeImages.length < MAX_IMAGES) writeImages.push(im); });
+      renderWriteImages();
+    });
+  }
+
+  function uploadLoungeImages(profile, postId) {
+    var bucket = CFG_RT.bucket || "lounge-images";
+    var tasks = writeImages.map(function (im, i) {
+      var path = profile.id + "/" + postId + "/" + i + "-" + Date.now().toString(36) + "-" +
+        Math.random().toString(36).slice(2, 8) + ".jpg";
+      return sb.storage.from(bucket)
+        .upload(path, im.blob, { contentType: "image/jpeg", upsert: false, cacheControl: "31536000" })
+        .then(function (res) {
+          if (res.error) throw res.error;
+          var pub = sb.storage.from(bucket).getPublicUrl(path);
+          return {
+            path: path,
+            url: (pub && pub.data && pub.data.publicUrl) || "",
+            width: im.width,
+            height: im.height,
+            sort_order: i
+          };
+        });
+    });
+    return Promise.all(tasks);
+  }
+
+  function syncContactMethodUI() {
+    var sel = $("#wmContactMethod");
+    var wrap = $("#wmContactValueWrap");
+    var label = $("#wmContactValueLabel");
+    var input = $("#wmContactValue");
+    if (!sel) return;
+    var key = sel.value || "other";
+    var m = CONTACT_METHODS[key] || CONTACT_METHODS.other;
+    if (m.noValue) {
+      if (wrap) wrap.hidden = true;
+      if (input) { input.required = false; input.value = ""; }
+      return;
+    }
+    if (wrap) wrap.hidden = false;
+    if (label) label.innerHTML = (key === "other" ? "연락처" : esc(m.label)) + " <small>필수</small>";
+    if (input) {
+      input.required = true;
+      input.placeholder = m.placeholder;
+      input.setAttribute("aria-label", m.label + " 연락처");
+    }
   }
 
   function setWriteGroup(group) {
@@ -744,12 +1004,16 @@
     var submit = $("#wmSubmit");
     var ack = form.swapAck ? form.swapAck.checked : true;
     var needAck = cat === "swap" && !ack;
+    var imgsBlocked = cat === "swap" && writeImages.length > 0 && !imagesReady();
     var short = after != null && after < 0;
     if (submit) {
-      submit.disabled = needAck || short;
-      submit.title = needAck ? "양도·교환 가능 여부 확인에 체크해 주세요." : (short ? "포인트가 부족해요." : "");
+      submit.disabled = needAck || short || imgsBlocked;
+      submit.title = needAck ? "교환은 당사자 간 책임임을 확인합니다.에 체크해 주세요."
+        : (imgsBlocked ? "사진 저장소 오픈 준비 중이에요. 사진을 빼면 지금 바로 등록할 수 있어요."
+        : (short ? "포인트가 부족해요." : ""));
     }
-    if (needAck) showWriteMsg("물물교환 글은 ‘계약상 재판매·양도 금지 제품이 아니며, 교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.", true);
+    if (needAck) showWriteMsg("물물교환 글은 ‘교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.", false);
+    else if (imgsBlocked) showWriteMsg("사진 저장소가 아직 연결되지 않았어요. 사진을 빼고 등록하거나 저장소 연결 후 다시 시도해 주세요.", true);
     else if (short) showWriteMsg("포인트가 부족해요. 필요 " + fmtNum(fee + escrow) + "P · 보유 " + fmtNum(bal) + "P", true);
     else showWriteMsg("", false);
   }
@@ -770,6 +1034,7 @@
       return;
     }
     ensureLouOverlay();
+    writeImages = [];
     openLouModal(writeModalHTML());
     var form = $("#writeForm");
     if (!form) return;
@@ -790,6 +1055,20 @@
     if (form.reward) form.reward.addEventListener("input", updateFee);
     if (form.swapAck) form.swapAck.addEventListener("change", updateFee);
 
+    var contactSel = $("#wmContactMethod");
+    if (contactSel) contactSel.addEventListener("change", function () { syncContactMethodUI(); updateFee(); });
+    var imgInput = $("#wmImageInput");
+    if (imgInput) imgInput.addEventListener("change", onPickImages);
+    var imgPreview = $("#wmImagePreview");
+    if (imgPreview) imgPreview.addEventListener("click", function (e) {
+      var rm = e.target.closest ? e.target.closest("[data-img-remove]") : null;
+      if (!rm) return;
+      var idx = Number(rm.getAttribute("data-img-remove"));
+      if (isFinite(idx) && idx >= 0) { writeImages.splice(idx, 1); renderWriteImages(); }
+    });
+
+    syncContactMethodUI();
+    renderWriteImages();
     setWriteGroup(group);
     if (A.refreshProfile) {
       A.refreshProfile().then(function () { updateFee(); }).catch(function (e) { pushErr(e); });
@@ -804,11 +1083,15 @@
       var title = (form.title.value || "").trim();
       var body = (form.body.value || "").trim();
       var loc = (form.location.value || "").trim();
-      var contact = (form.contact.value || "").trim();
+      var method = (form.contactMethod && form.contactMethod.value) || "other";
+      if (method === "chat" && !chatMethodAvailable()) method = defaultContactMethod();
+      var mDef = CONTACT_METHODS[method] || CONTACT_METHODS.other;
+      var contactRaw = (form.contact.value || "").trim();
+      var contact = composeContact(method, mDef.noValue ? "" : contactRaw);
       var reward = 0;
       if (title.length < 2 || title.length > 80) return showWriteMsg("제목은 2~80자로 입력해 주세요.", true);
       if (body.length < 2) return showWriteMsg("본문을 2자 이상 입력해 주세요.", true);
-      if (!contact || contact.length < 2) return showWriteMsg("연락 방법을 입력해 주세요. (오픈채팅 링크 · 인스타 DM · 이메일 등)", true);
+      if (!mDef.noValue && (contactRaw.length < 2 || contactRaw.length > 120)) return showWriteMsg(mDef.label + " 연락처를 2~120자로 입력해 주세요.", true);
       if (loc.length > 40) return showWriteMsg("지역은 40자 이내로 입력해 주세요.", true);
       if (cat === "together") {
         reward = parseInt(form.reward.value, 10);
@@ -816,7 +1099,10 @@
         if (reward > 100000) return showWriteMsg("보상 포인트는 100,000P 이하로 입력해 주세요.", true);
       }
       if (cat === "swap" && !(form.swapAck && form.swapAck.checked)) {
-        return showWriteMsg("물물교환 글은 양도·교환 가능 여부 확인에 체크해야 등록할 수 있어요.", true);
+        return showWriteMsg("물물교환 글은 ‘교환은 당사자 간 책임임을 확인합니다.’에 체크해야 등록할 수 있어요.", true);
+      }
+      if (cat === "swap" && writeImages.length > 0 && !imagesReady()) {
+        return showWriteMsg("사진 저장소가 아직 연결되지 않았어요. 사진을 빼고 등록하거나 저장소 연결 후 다시 시도해 주세요.", true);
       }
       var fullBody = body + CONTACT_MARK + contact;
       if (fullBody.length > 3000) return showWriteMsg("본문과 연락 방법을 합쳐 3,000자 이내로 입력해 주세요.", true);
@@ -834,6 +1120,7 @@
         reward_points: cat === "together" ? reward : 0,
         swap_allowed: cat === "swap" ? true : false
       };
+      if (imagesReady() || chatMethodAvailable()) payload.contact_method = method;
       if (cat === "swap") {
         payload.swap_item_state = (form.itemState.value || "").trim() || null;
         payload.swap_keep_until = (form.keepUntil.value || "").trim() || null;
@@ -849,11 +1136,35 @@
           showWriteMsg(mapDbError(res.error), true);
           return;
         }
-        closeLouModal();
-        if (A.refreshProfile) A.refreshProfile().catch(function () {});
-        return loadPosts().then(function () {
-          var costText = fee + reward > 0 ? " (" + fmtNum(fee + reward) + "P 사용)" : "";
-          toast("글이 등록됐어요!" + costText);
+        var postId = res.data && res.data.id;
+        var pendingImages = writeImages.slice();
+        var imageStep = Promise.resolve({ count: 0, ok: true });
+        if (imagesReady() && pendingImages.length > 0 && postId) {
+          imageStep = uploadLoungeImages(profile, postId).then(function (rows) {
+            return sb.from("lounge_images").insert(rows.map(function (r) {
+              return {
+                post_id: postId, author_id: profile.id, path: r.path, url: r.url,
+                width: r.width, height: r.height, sort_order: r.sort_order
+              };
+            })).then(function (ins) {
+              if (ins.error) return { count: 0, ok: false, error: ins.error };
+              return { count: rows.length, ok: true };
+            });
+          }).catch(function (imgErr) {
+            return { count: 0, ok: false, error: imgErr };
+          });
+        }
+        return imageStep.then(function (imgRes) {
+          if (imgRes && imgRes.ok === false && imgRes.error) pushErr(imgRes.error);
+          closeLouModal();
+          writeImages = [];
+          if (A.refreshProfile) A.refreshProfile().catch(function () {});
+          return loadPosts().then(function () {
+            var costText = fee + reward > 0 ? " (" + fmtNum(fee + reward) + "P 사용)" : "";
+            if (imgRes && imgRes.count > 0) toast("사진 " + imgRes.count + "장과 함께 글이 등록됐어요!" + costText);
+            else if (imgRes && imgRes.ok === false) toast("글은 등록됐어요. 사진은 저장소 연결 후 다시 첨부해 주세요.");
+            else toast("글이 등록됐어요!" + costText);
+          });
         });
       }).catch(function (err) {
         if (submit) { submit.disabled = false; submit.textContent = oldLabel; }
@@ -866,6 +1177,19 @@
   var pendingWrite = null;
 
   function bindUI() {
+    $$("[data-open-chat]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        if (window.BletterChat && window.BletterChat.open) window.BletterChat.open();
+        else toast(SOON_MSG);
+      });
+    });
+    $$("[data-notify-chat]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        if (window.BletterChat && window.BletterChat.enablePush) window.BletterChat.enablePush();
+        else toast(SOON_MSG);
+      });
+    });
+
     var envelope = $("#letterEnvelope");
     if (envelope) envelope.addEventListener("click", openDaily);
 

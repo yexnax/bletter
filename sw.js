@@ -7,7 +7,7 @@
    ========================================================= */
 "use strict";
 
-var VERSION = "bletter-v13";
+var VERSION = "bletter-v14";
 var SHELL_CACHE = VERSION + "-shell";
 var PAGE_CACHE = VERSION + "-pages";
 var DATA_CACHE = VERSION + "-data";
@@ -24,7 +24,9 @@ var PRECACHE = [
   "./manifest.json",
   "./style.css",
   "./config.js",
+  "./supabase-config.js",
   "./auth.js",
+  "./chat.js",
   "./lounge.js",
   "./app.js",
   "./pwa.js",
@@ -84,6 +86,77 @@ self.addEventListener("activate", function (event) {
 self.addEventListener("message", function (event) {
   var data = event.data || {};
   if (data.type === "SKIP_WAITING") self.skipWaiting();
+});
+
+/* -------------------------------------------------- push (웹 푸시 알림) ---
+   - 서버(또는 Supabase Edge Function)가 보낸 payload 예:
+     { "title": "예나", "body": "안녕하세요!", "roomId": "uuid", "url": "./lounge.html?chat=uuid" }
+     (sender · preview · roomId 키도 허용)
+   - 당근·카톡처럼 보낸 사람을 제목으로, 메시지 미리보기를 본문으로 띄우고
+     알림을 누르면 해당 1:1 채팅방(lounge.html?chat=roomId)을 엽니다.
+   ---------------------------------------------------------- */
+function pushPayloadText(data) {
+  if (!data) return "";
+  if (typeof data === "string") return data;
+  if (data.body || data.preview) return String(data.body || data.preview);
+  if (data.message) return String(data.message);
+  return "";
+}
+
+self.addEventListener("push", function (event) {
+  var data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (e) {
+    data = { body: event.data ? event.data.text() : "" };
+  }
+  if (!data || typeof data !== "object") data = { body: String(data || "") };
+
+  var sender = data.sender || data.title || data.from || "";
+  var preview = pushPayloadText(data) || "새 메시지가 도착했어요.";
+  var roomId = data.roomId || data.room_id || "";
+  var title = sender ? sender : "브레터 1:1 채팅";
+  var url = data.url || (roomId
+    ? "./lounge.html?chat=" + encodeURIComponent(roomId)
+    : "./lounge.html#board");
+
+  var options = {
+    body: preview,
+    icon: "./icons/icon-192.png",
+    badge: "./icons/favicon-32.png",
+    tag: roomId ? "bletter-chat-" + roomId : "bletter-push",
+    renotify: true,
+    data: { url: url, roomId: roomId, sender: sender }
+  };
+
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+/* ------------------------------------------- notificationclick (채팅방 열기) --- */
+self.addEventListener("notificationclick", function (event) {
+  event.notification.close();
+  var data = (event.notification && event.notification.data) || {};
+  var roomId = data.roomId || "";
+  var targetUrl = data.url || (roomId ? "./lounge.html?chat=" + encodeURIComponent(roomId) : "./lounge.html#board");
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (clientList) {
+      // 이미 열려 있는 브레터 탭이 있으면 포커스하고 채팅방 열기 메시지를 보냅니다.
+      for (var i = 0; i < clientList.length; i++) {
+        var client = clientList[i];
+        var sameOrigin = false;
+        try { sameOrigin = new URL(client.url).origin === self.location.origin; } catch (e) { sameOrigin = false; }
+        if (!sameOrigin) continue;
+        if (client.url.indexOf("/lounge.html") !== -1) {
+          if (client.postMessage) client.postMessage({ type: "OPEN_CHAT", roomId: roomId, url: targetUrl });
+          if (client.focus) return client.focus();
+          return client;
+        }
+      }
+      // 열린 라운지 탭이 없으면 대상 URL 새 창(또는 기존 탭)으로 엽니다.
+      return self.clients.openWindow(targetUrl);
+    })
+  );
 });
 
 /* ------------------------------------------------------------ helper --- */

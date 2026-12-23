@@ -1,0 +1,876 @@
+-- =============================================================
+-- 브레터 (Bletter) — Supabase 무료 플랜 전체 스키마
+--   라운지 게시판 · 브레터 포인트(P) · 오늘의 레터 · 1:1 채팅 · 사진 · 푸시 알림
+--
+-- ▶ 적용 방법
+--   1) Supabase 대시보드 → SQL Editor → New query 에 이 파일 전체를 붙여 넣고 Run
+--      (여러 번 실행해도 안전하도록 create ... if not exists / drop policy if exists 사용)
+--   2) Authentication → Providers → Email → Confirm email 은 무료 SMTP 제한(시간당 2통) 때문에
+--      OFF 권장 (가입 즉시 로그인)
+--   3) config.js 의 SITE_CONFIG.supabase(url, publishableKey)는 로그인용 공개 설정,
+--      supabase-config.js 의 window.BLETTER_SUPABASE(enabled, url, anonKey, images, vapidPublicKey)는
+--      채팅·사진·푸시용 공개 설정입니다. 비밀키(service_role)는 어디에도 넣지 마세요.
+--
+-- ▶ 포함 목록
+--   테이블  : profiles, point_rules, point_ledger, lounge_posts, lounge_images,
+--             lounge_reports, chat_rooms, chat_messages, push_subscriptions
+--   뷰      : public_profiles (닉네임·아바타 공개용)
+--   RLS     : 전 테이블 행 단위 보안 정책 (본인 글/참여자만 읽고 쓰기)
+--   Storage : storage.buckets 'lounge-images' (공개 읽기 · 인증 사용자 본인 폴더 쓰기)
+--   Realtime: supabase_realtime publication 에 chat_messages · chat_rooms 추가
+--   RPC     : daily_checkin, apply_referral, bump_lounge_post, report_lounge_post
+-- =============================================================
+
+create extension if not exists pgcrypto;
+
+-- ---------------------------------------------------------------
+-- 0. 공통 함수 / 트리거 헬퍼
+-- ---------------------------------------------------------------
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+-- ---------------------------------------------------------------
+-- 1. profiles — 회원 프로필 · 브레터 포인트(P)
+-- ---------------------------------------------------------------
+create table if not exists public.profiles (
+  id                uuid primary key references auth.users(id) on delete cascade,
+  nickname          text not null check (char_length(nickname) between 2 and 20),
+  bio               text not null default '',
+  avatar_url        text,
+  role              text not null default 'user' check (role in ('user','admin')),
+  points            integer not null default 0 check (points >= 0),
+  streak_count      integer not null default 0 check (streak_count >= 0),
+  last_checkin_date date,
+  invite_code       text unique,
+  referred_by       uuid references public.profiles(id) on delete set null,
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "profiles_select_own" on public.profiles;
+create policy "profiles_select_own" on public.profiles
+  for select to authenticated using (id = auth.uid());
+
+drop policy if exists "profiles_insert_own" on public.profiles;
+create policy "profiles_insert_own" on public.profiles
+  for insert to authenticated with check (id = auth.uid());
+
+drop policy if exists "profiles_update_own" on public.profiles;
+create policy "profiles_update_own" on public.profiles
+  for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
+
+-- 일반 사용자는 포인트·연속 출석·권한·초대 코드를 직접 바꾸지 못하게 보호
+create or replace function public.profiles_guard_columns()
+returns trigger
+language plpgsql
+as $$
+begin
+  if current_user in ('authenticated', 'anon') then
+    if new.points is distinct from old.points
+       or new.streak_count is distinct from old.streak_count
+       or new.last_checkin_date is distinct from old.last_checkin_date
+       or new.role is distinct from old.role
+       or new.invite_code is distinct from old.invite_code
+       or new.referred_by is distinct from old.referred_by then
+      raise exception 'protected_column';
+    end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists profiles_guard_columns on public.profiles;
+create trigger profiles_guard_columns
+  before update on public.profiles
+  for each row execute function public.profiles_guard_columns();
+
+-- 공개 프로필 뷰 (게시판 작성자 닉네임·아바타 읽기용)
+create or replace view public.public_profiles as
+  select id, nickname, bio, avatar_url, role, created_at
+  from public.profiles;
+grant select on public.public_profiles to anon, authenticated;
+
+-- auth.users 에 새 회원이 생기면 프로필 + 초대 코드 + 가입 웰컴 1,000P 자동 생성
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_nick text;
+  v_code text;
+  v_bonus integer := 1000;
+begin
+  v_nick := coalesce(nullif(trim(new.raw_user_meta_data->>'nickname'), ''), split_part(coalesce(new.email, ''), '@', 1), '크리에이터');
+  if char_length(v_nick) < 2 then v_nick := v_nick || '_'; end if;
+  if char_length(v_nick) > 20 then v_nick := left(v_nick, 20); end if;
+
+  loop
+    v_code := upper(substr(encode(gen_random_bytes(4), 'hex'), 1, 8));
+    exit when not exists (select 1 from public.profiles where invite_code = v_code);
+  end loop;
+
+  insert into public.profiles (id, nickname, invite_code, points)
+  values (new.id, v_nick, v_code, v_bonus)
+  on conflict (id) do nothing;
+
+  insert into public.point_ledger (user_id, amount, balance_after, reason, memo)
+  select new.id, v_bonus, points, 'signup_bonus', '가입 웰컴 포인트'
+  from public.profiles where id = new.id;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ---------------------------------------------------------------
+-- 2. point_rules — 포인트 규칙 (공개 읽기)
+-- ---------------------------------------------------------------
+create table if not exists public.point_rules (
+  key   text primary key,
+  value integer not null
+);
+
+alter table public.point_rules enable row level security;
+
+drop policy if exists "point_rules_public_read" on public.point_rules;
+create policy "point_rules_public_read" on public.point_rules
+  for select to anon, authenticated using (true);
+
+insert into public.point_rules (key, value) values
+  ('signup_bonus', 1000),
+  ('referral_bonus_invitee', 1000),
+  ('referral_bonus_inviter', 1000),
+  ('daily_min', 100),
+  ('daily_max', 500),
+  ('streak_bonus_every', 7),
+  ('streak_bonus', 1000),
+  ('fee_post_together', 0),
+  ('fee_post_swap', 200),
+  ('fee_post_daily', 300),
+  ('fee_post_talk', 300),
+  ('fee_bump', 100),
+  ('report_hide_threshold', 3)
+on conflict (key) do nothing;
+
+-- ---------------------------------------------------------------
+-- 3. point_ledger — 포인트 내역 (본인 것만 읽기 · 쓰기는 RPC/트리거만)
+-- ---------------------------------------------------------------
+create table if not exists public.point_ledger (
+  id            bigint generated always as identity primary key,
+  user_id       uuid not null references public.profiles(id) on delete cascade,
+  amount        integer not null,
+  balance_after integer not null,
+  reason        text not null,
+  memo          text,
+  created_at    timestamptz not null default now()
+);
+create index if not exists point_ledger_user_created_idx
+  on public.point_ledger (user_id, created_at desc);
+
+alter table public.point_ledger enable row level security;
+
+drop policy if exists "point_ledger_select_own" on public.point_ledger;
+create policy "point_ledger_select_own" on public.point_ledger
+  for select to authenticated using (user_id = auth.uid());
+
+-- ---------------------------------------------------------------
+-- 4. lounge_posts — 라운지 게시판 (협찬 동행·촬영 품앗이 / 물물교환 / 일상·토크)
+-- ---------------------------------------------------------------
+create table if not exists public.lounge_posts (
+  id                uuid primary key default gen_random_uuid(),
+  author_id         uuid not null references public.profiles(id) on delete cascade,
+  category          text not null check (category in ('together','swap','daily','talk')),
+  title             text not null check (char_length(title) between 2 and 80),
+  body              text not null check (char_length(body) between 2 and 3000),
+  location          text,
+  contact_method    text check (contact_method in ('chat','instagram','openchat','email','other')),
+  reward_points     integer not null default 0 check (reward_points >= 0),
+  escrow_points     integer not null default 0 check (escrow_points >= 0),
+  swap_allowed      boolean not null default false,
+  swap_allowed_note text,
+  swap_keep_until   date,
+  swap_item_state   text,
+  status            text not null default 'open' check (status in ('open','closed','hidden')),
+  report_count      integer not null default 0 check (report_count >= 0),
+  bumped_at         timestamptz not null default now(),
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now()
+);
+create index if not exists lounge_posts_bumped_idx on public.lounge_posts (bumped_at desc);
+create index if not exists lounge_posts_status_idx on public.lounge_posts (status);
+
+-- 기존에 만들어진 DB에도 새 컬럼을 안전하게 추가
+alter table public.lounge_posts add column if not exists contact_method text;
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'lounge_posts_contact_method_check'
+  ) then
+    alter table public.lounge_posts
+      add constraint lounge_posts_contact_method_check
+      check (contact_method is null or contact_method in ('chat','instagram','openchat','email','other'));
+  end if;
+end $$;
+
+alter table public.lounge_posts enable row level security;
+
+drop policy if exists "lounge_posts_public_read" on public.lounge_posts;
+create policy "lounge_posts_public_read" on public.lounge_posts
+  for select to anon, authenticated using (status in ('open','closed'));
+
+drop policy if exists "lounge_posts_insert_own" on public.lounge_posts;
+create policy "lounge_posts_insert_own" on public.lounge_posts
+  for insert to authenticated with check (author_id = auth.uid());
+
+drop policy if exists "lounge_posts_update_own" on public.lounge_posts;
+create policy "lounge_posts_update_own" on public.lounge_posts
+  for update to authenticated using (author_id = auth.uid()) with check (author_id = auth.uid());
+
+drop policy if exists "lounge_posts_delete_own" on public.lounge_posts;
+create policy "lounge_posts_delete_own" on public.lounge_posts
+  for delete to authenticated using (author_id = auth.uid());
+
+-- 글 작성 트리거: 수수료·보상 에스크로 자동 차감 + 물물교환 확인 필수
+create or replace function public.lounge_posts_before_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid  uuid := auth.uid();
+  v_fee  integer := 0;
+  v_bal  integer;
+begin
+  if v_uid is null or new.author_id <> v_uid then
+    raise exception 'not_authenticated';
+  end if;
+
+  if new.category = 'together' then
+    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_together'), 0);
+  elsif new.category = 'swap' then
+    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_swap'), 200);
+    if not coalesce(new.swap_allowed, false) then
+      raise exception 'lounge_swap_requires_ack';
+    end if;
+  elsif new.category = 'daily' then
+    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_daily'), 300);
+  elsif new.category = 'talk' then
+    v_fee := coalesce((select value from public.point_rules where key = 'fee_post_talk'), 300);
+  end if;
+
+  if new.category <> 'together' and coalesce(new.reward_points, 0) > 0 then
+    raise exception 'lounge_reward_only_together';
+  end if;
+
+  update public.profiles
+     set points = points - v_fee - coalesce(new.reward_points, 0), updated_at = now()
+   where id = v_uid and points >= v_fee + coalesce(new.reward_points, 0)
+  returning points into v_bal;
+
+  if v_bal is null then
+    raise exception 'insufficient_points';
+  end if;
+
+  if v_fee > 0 then
+    insert into public.point_ledger (user_id, amount, balance_after, reason, memo)
+    values (v_uid, -v_fee, v_bal + coalesce(new.reward_points, 0), 'post_fee', '라운지 글 작성 수수료');
+  end if;
+  if coalesce(new.reward_points, 0) > 0 then
+    insert into public.point_ledger (user_id, amount, balance_after, reason, memo)
+    values (v_uid, -new.reward_points, v_bal, 'reward_escrow', '보상 에스크로');
+    new.escrow_points := new.reward_points;
+  else
+    new.escrow_points := 0;
+  end if;
+
+  new.status := 'open';
+  new.report_count := 0;
+  new.bumped_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists lounge_posts_before_insert on public.lounge_posts;
+create trigger lounge_posts_before_insert
+  before insert on public.lounge_posts
+  for each row execute function public.lounge_posts_before_insert();
+
+-- 글 마감/숨김 시 남은 보상 에스크로 자동 반환
+create or replace function public.lounge_posts_refund_on_close()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if coalesce(old.escrow_points, 0) > 0 then
+    update public.profiles
+       set points = points + old.escrow_points, updated_at = now()
+     where id = old.author_id;
+    insert into public.point_ledger (user_id, amount, balance_after, reason, memo)
+    select old.author_id, old.escrow_points, points, 'reward_refund', '보상 반환'
+    from public.profiles where id = old.author_id;
+    update public.lounge_posts set escrow_points = 0 where id = old.id;
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists lounge_posts_refund_on_close on public.lounge_posts;
+create trigger lounge_posts_refund_on_close
+  after update of status on public.lounge_posts
+  for each row
+  when (new.status in ('closed','hidden') and old.status = 'open' and coalesce(old.escrow_points,0) > 0)
+  execute function public.lounge_posts_refund_on_close();
+
+create or replace function public.lounge_posts_refund_on_delete()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if coalesce(old.escrow_points, 0) > 0 then
+    update public.profiles
+       set points = points + old.escrow_points, updated_at = now()
+     where id = old.author_id;
+    insert into public.point_ledger (user_id, amount, balance_after, reason, memo)
+    select old.author_id, old.escrow_points, points, 'reward_refund', '보상 반환'
+    from public.profiles where id = old.author_id;
+  end if;
+  return old;
+end;
+$$;
+
+drop trigger if exists lounge_posts_refund_on_delete on public.lounge_posts;
+create trigger lounge_posts_refund_on_delete
+  before delete on public.lounge_posts
+  for each row execute function public.lounge_posts_refund_on_delete();
+
+-- ---------------------------------------------------------------
+-- 5. lounge_images — 라운지 사진 (최대 4장 · Storage 'lounge-images' 버킷 연동)
+-- ---------------------------------------------------------------
+create table if not exists public.lounge_images (
+  id         uuid primary key default gen_random_uuid(),
+  post_id    uuid not null references public.lounge_posts(id) on delete cascade,
+  author_id  uuid not null references public.profiles(id) on delete cascade,
+  path       text not null unique,
+  url        text,
+  width      integer check (width is null or width > 0),
+  height     integer check (height is null or height > 0),
+  sort_order integer not null default 0 check (sort_order between 0 and 3),
+  created_at timestamptz not null default now(),
+  unique (post_id, sort_order)
+);
+create index if not exists lounge_images_post_idx on public.lounge_images (post_id, sort_order);
+
+alter table public.lounge_images enable row level security;
+
+drop policy if exists "lounge_images_public_read" on public.lounge_images;
+create policy "lounge_images_public_read" on public.lounge_images
+  for select to anon, authenticated using (true);
+
+drop policy if exists "lounge_images_insert_own" on public.lounge_images;
+create policy "lounge_images_insert_own" on public.lounge_images
+  for insert to authenticated
+  with check (
+    author_id = auth.uid()
+    and exists (
+      select 1 from public.lounge_posts p
+      where p.id = post_id and p.author_id = auth.uid()
+    )
+  );
+
+drop policy if exists "lounge_images_delete_own" on public.lounge_images;
+create policy "lounge_images_delete_own" on public.lounge_images
+  for delete to authenticated using (author_id = auth.uid());
+
+-- 글당 사진 4장 제한
+create or replace function public.lounge_images_limit_4()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_count integer;
+begin
+  select count(*) into v_count from public.lounge_images where post_id = new.post_id;
+  if v_count >= 4 then
+    raise exception 'lounge_images_max_4';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists lounge_images_limit_4 on public.lounge_images;
+create trigger lounge_images_limit_4
+  before insert on public.lounge_images
+  for each row execute function public.lounge_images_limit_4();
+
+-- ---------------------------------------------------------------
+-- 6. lounge_reports — 게시글 신고 (누적 시 자동 숨김)
+-- ---------------------------------------------------------------
+create table if not exists public.lounge_reports (
+  id          bigint generated always as identity primary key,
+  post_id     uuid not null references public.lounge_posts(id) on delete cascade,
+  reporter_id uuid not null references public.profiles(id) on delete cascade,
+  reason      text not null check (char_length(reason) between 2 and 300),
+  created_at  timestamptz not null default now(),
+  unique (post_id, reporter_id)
+);
+
+alter table public.lounge_reports enable row level security;
+
+drop policy if exists "lounge_reports_insert_own" on public.lounge_reports;
+create policy "lounge_reports_insert_own" on public.lounge_reports
+  for insert to authenticated with check (reporter_id = auth.uid());
+
+drop policy if exists "lounge_reports_select_own" on public.lounge_reports;
+create policy "lounge_reports_select_own" on public.lounge_reports
+  for select to authenticated using (reporter_id = auth.uid());
+
+-- ---------------------------------------------------------------
+-- 7. chat_rooms — 1:1 채팅방 (라운지 글 · 광고주 business.bletter.kr 문의 공용)
+-- ---------------------------------------------------------------
+create table if not exists public.chat_rooms (
+  id              uuid primary key default gen_random_uuid(),
+  post_id         uuid references public.lounge_posts(id) on delete set null,
+  room_type       text not null default 'lounge' check (room_type in ('lounge','business','direct')),
+  buyer_id        uuid not null references public.profiles(id) on delete cascade,
+  seller_id       uuid not null references public.profiles(id) on delete cascade,
+  contact_method  text not null default 'chat' check (contact_method in ('chat','instagram','openchat','email','other')),
+  post_title      text,
+  last_message    text,
+  last_message_at timestamptz,
+  buyer_unread    integer not null default 0 check (buyer_unread >= 0),
+  seller_unread   integer not null default 0 check (seller_unread >= 0),
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  check (buyer_id <> seller_id)
+);
+create index if not exists chat_rooms_buyer_idx on public.chat_rooms (buyer_id, last_message_at desc);
+create index if not exists chat_rooms_seller_idx on public.chat_rooms (seller_id, last_message_at desc);
+create unique index if not exists chat_rooms_post_pair_uidx
+  on public.chat_rooms (post_id, buyer_id, seller_id) where post_id is not null;
+
+alter table public.chat_rooms enable row level security;
+
+drop policy if exists "chat_rooms_select_participant" on public.chat_rooms;
+create policy "chat_rooms_select_participant" on public.chat_rooms
+  for select to authenticated
+  using (auth.uid() = buyer_id or auth.uid() = seller_id);
+
+drop policy if exists "chat_rooms_insert_buyer" on public.chat_rooms;
+create policy "chat_rooms_insert_buyer" on public.chat_rooms
+  for insert to authenticated with check (auth.uid() = buyer_id);
+
+drop policy if exists "chat_rooms_update_participant" on public.chat_rooms;
+create policy "chat_rooms_update_participant" on public.chat_rooms
+  for update to authenticated
+  using (auth.uid() = buyer_id or auth.uid() = seller_id)
+  with check (auth.uid() = buyer_id or auth.uid() = seller_id);
+
+drop trigger if exists chat_rooms_set_updated_at on public.chat_rooms;
+create trigger chat_rooms_set_updated_at
+  before update on public.chat_rooms
+  for each row execute function public.set_updated_at();
+
+-- ---------------------------------------------------------------
+-- 8. chat_messages — 1:1 채팅 메시지
+-- ---------------------------------------------------------------
+create table if not exists public.chat_messages (
+  id         bigint generated always as identity primary key,
+  room_id    uuid not null references public.chat_rooms(id) on delete cascade,
+  sender_id  uuid not null references public.profiles(id) on delete cascade,
+  body       text not null check (char_length(body) between 1 and 2000),
+  read_at    timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists chat_messages_room_created_idx on public.chat_messages (room_id, created_at asc);
+
+alter table public.chat_messages enable row level security;
+
+drop policy if exists "chat_messages_select_participant" on public.chat_messages;
+create policy "chat_messages_select_participant" on public.chat_messages
+  for select to authenticated
+  using (
+    exists (
+      select 1 from public.chat_rooms r
+      where r.id = room_id and (r.buyer_id = auth.uid() or r.seller_id = auth.uid())
+    )
+  );
+
+drop policy if exists "chat_messages_insert_participant" on public.chat_messages;
+create policy "chat_messages_insert_participant" on public.chat_messages
+  for insert to authenticated
+  with check (
+    sender_id = auth.uid()
+    and exists (
+      select 1 from public.chat_rooms r
+      where r.id = room_id and (r.buyer_id = auth.uid() or r.seller_id = auth.uid())
+    )
+  );
+
+drop policy if exists "chat_messages_update_participant" on public.chat_messages;
+create policy "chat_messages_update_participant" on public.chat_messages
+  for update to authenticated
+  using (
+    exists (
+      select 1 from public.chat_rooms r
+      where r.id = room_id and (r.buyer_id = auth.uid() or r.seller_id = auth.uid())
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.chat_rooms r
+      where r.id = room_id and (r.buyer_id = auth.uid() or r.seller_id = auth.uid())
+    )
+  );
+
+drop policy if exists "chat_messages_delete_sender" on public.chat_messages;
+create policy "chat_messages_delete_sender" on public.chat_messages
+  for delete to authenticated using (sender_id = auth.uid());
+
+-- 새 메시지가 오면 채팅방 미리보기·안읽음 수 자동 갱신
+create or replace function public.chat_messages_after_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  r public.chat_rooms%rowtype;
+begin
+  select * into r from public.chat_rooms where id = new.room_id;
+  if not found then return new; end if;
+  update public.chat_rooms
+     set last_message    = left(new.body, 120),
+         last_message_at = new.created_at,
+         buyer_unread    = case when r.buyer_id  = new.sender_id then r.buyer_unread  else r.buyer_unread  + 1 end,
+         seller_unread   = case when r.seller_id = new.sender_id then r.seller_unread else r.seller_unread + 1 end
+   where id = new.room_id;
+  return new;
+end;
+$$;
+
+drop trigger if exists chat_messages_after_insert on public.chat_messages;
+create trigger chat_messages_after_insert
+  after insert on public.chat_messages
+  for each row execute function public.chat_messages_after_insert();
+
+-- ---------------------------------------------------------------
+-- 9. push_subscriptions — 웹 푸시 구독 (sw.js push 핸들러로 전송)
+-- ---------------------------------------------------------------
+create table if not exists public.push_subscriptions (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  endpoint   text not null unique,
+  p256dh     text not null,
+  auth       text not null,
+  user_agent text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
+
+alter table public.push_subscriptions enable row level security;
+
+drop policy if exists "push_subscriptions_select_own" on public.push_subscriptions;
+create policy "push_subscriptions_select_own" on public.push_subscriptions
+  for select to authenticated using (user_id = auth.uid());
+
+drop policy if exists "push_subscriptions_insert_own" on public.push_subscriptions;
+create policy "push_subscriptions_insert_own" on public.push_subscriptions
+  for insert to authenticated with check (user_id = auth.uid());
+
+drop policy if exists "push_subscriptions_update_own" on public.push_subscriptions;
+create policy "push_subscriptions_update_own" on public.push_subscriptions
+  for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists "push_subscriptions_delete_own" on public.push_subscriptions;
+create policy "push_subscriptions_delete_own" on public.push_subscriptions
+  for delete to authenticated using (user_id = auth.uid());
+
+drop trigger if exists push_subscriptions_set_updated_at on public.push_subscriptions;
+create trigger push_subscriptions_set_updated_at
+  before update on public.push_subscriptions
+  for each row execute function public.set_updated_at();
+
+-- ---------------------------------------------------------------
+-- 10. Storage — 'lounge-images' 버킷 (공개 읽기 · 인증 사용자 본인 폴더 쓰기)
+--     경로 규칙: lounge-images/<auth.uid()>/<post_id>/<file>.jpg
+-- ---------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('lounge-images', 'lounge-images', true, 5242880, array['image/jpeg','image/png','image/webp'])
+on conflict (id) do update
+  set public = true,
+      file_size_limit = 5242880,
+      allowed_mime_types = array['image/jpeg','image/png','image/webp'];
+
+drop policy if exists "lounge_images_storage_public_read" on storage.objects;
+create policy "lounge_images_storage_public_read" on storage.objects
+  for select to anon, authenticated
+  using (bucket_id = 'lounge-images');
+
+drop policy if exists "lounge_images_storage_insert_own" on storage.objects;
+create policy "lounge_images_storage_insert_own" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'lounge-images'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "lounge_images_storage_update_own" on storage.objects;
+create policy "lounge_images_storage_update_own" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'lounge-images' and (storage.foldername(name))[1] = auth.uid()::text)
+  with check (bucket_id = 'lounge-images' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "lounge_images_storage_delete_own" on storage.objects;
+create policy "lounge_images_storage_delete_own" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'lounge-images' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ---------------------------------------------------------------
+-- 11. Realtime — chat_messages · chat_rooms 실시간 수신 publication 등록
+-- ---------------------------------------------------------------
+alter table public.chat_messages replica identity full;
+alter table public.chat_rooms replica identity full;
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'chat_messages'
+    ) then
+      alter publication supabase_realtime add table public.chat_messages;
+    end if;
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'chat_rooms'
+    ) then
+      alter publication supabase_realtime add table public.chat_rooms;
+    end if;
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------
+-- 12. RPC 함수 (security definer — 앱에서 sb.rpc(...) 로 호출)
+-- ---------------------------------------------------------------
+-- 12-1. 오늘의 레터 열기 (하루 1회 · 100~500P · 7일 연속 +1,000P)
+create or replace function public.daily_checkin()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid    uuid := auth.uid();
+  v_prof   public.profiles%rowtype;
+  v_today  date := (now() at time zone 'Asia/Seoul')::date;
+  v_min    integer := coalesce((select value from public.point_rules where key = 'daily_min'), 100);
+  v_max    integer := coalesce((select value from public.point_rules where key = 'daily_max'), 500);
+  v_every  integer := greatest(1, coalesce((select value from public.point_rules where key = 'streak_bonus_every'), 7));
+  v_bonus_rule integer := coalesce((select value from public.point_rules where key = 'streak_bonus'), 1000);
+  v_points integer;
+  v_bonus  integer := 0;
+  v_streak integer;
+  v_balance integer;
+begin
+  if v_uid is null then raise exception 'not_authenticated'; end if;
+  select * into v_prof from public.profiles where id = v_uid for update;
+  if not found then raise exception 'not_authenticated'; end if;
+
+  if v_prof.last_checkin_date = v_today then
+    return jsonb_build_object(
+      'already_checked_in', true,
+      'streak', v_prof.streak_count,
+      'points_balance', v_prof.points
+    );
+  end if;
+
+  if v_prof.last_checkin_date = v_today - 1 then
+    v_streak := v_prof.streak_count + 1;
+  else
+    v_streak := 1;
+  end if;
+
+  v_points := floor(random() * (v_max - v_min + 1) + v_min)::integer;
+  if v_streak % v_every = 0 then v_bonus := v_bonus_rule; end if;
+  v_balance := v_prof.points + v_points + v_bonus;
+
+  update public.profiles
+     set points = v_balance,
+         streak_count = v_streak,
+         last_checkin_date = v_today,
+         updated_at = now()
+   where id = v_uid;
+
+  insert into public.point_ledger (user_id, amount, balance_after, reason, memo)
+  values (v_uid, v_points + v_bonus, v_balance, 'daily_checkin', '오늘의 레터 열기');
+  if v_bonus > 0 then
+    insert into public.point_ledger (user_id, amount, balance_after, reason, memo)
+    values (v_uid, v_bonus, v_balance, 'streak_bonus', v_streak || '일 연속 출석 보너스');
+  end if;
+
+  return jsonb_build_object(
+    'already_checked_in', false,
+    'points', v_points,
+    'bonus_points', v_bonus,
+    'streak', v_streak,
+    'points_balance', v_balance
+  );
+end;
+$$;
+
+-- 12-2. 친구 초대 코드 적용
+create or replace function public.apply_referral(p_code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_me  public.profiles%rowtype;
+  v_ref public.profiles%rowtype;
+  v_invitee integer := coalesce((select value from public.point_rules where key = 'referral_bonus_invitee'), 1000);
+  v_inviter integer := coalesce((select value from public.point_rules where key = 'referral_bonus_inviter'), 1000);
+  v_bal_invitee integer;
+  v_bal_inviter integer;
+begin
+  if v_uid is null then raise exception 'not_authenticated'; end if;
+  select * into v_me from public.profiles where id = v_uid for update;
+  if not found or v_me.referred_by is not null then
+    return jsonb_build_object('ok', false, 'error', 'already_referred');
+  end if;
+  select * into v_ref from public.profiles where upper(invite_code) = upper(trim(coalesce(p_code, ''))) for update;
+  if not found or v_ref.id = v_uid then
+    return jsonb_build_object('ok', false, 'error', 'invalid_code');
+  end if;
+
+  v_bal_invitee := v_me.points + v_invitee;
+  v_bal_inviter := v_ref.points + v_inviter;
+
+  update public.profiles set points = v_bal_invitee, referred_by = v_ref.id, updated_at = now() where id = v_uid;
+  update public.profiles set points = v_bal_inviter, updated_at = now() where id = v_ref.id;
+
+  insert into public.point_ledger (user_id, amount, balance_after, reason, memo)
+  values (v_uid, v_invitee, v_bal_invitee, 'referral_bonus', '친구 초대 보상');
+  insert into public.point_ledger (user_id, amount, balance_after, reason, memo)
+  values (v_ref.id, v_inviter, v_bal_inviter, 'referral_bonus', '친구 초대 보상');
+
+  return jsonb_build_object('ok', true, 'invitee_points', v_invitee, 'inviter_points', v_inviter);
+end;
+$$;
+
+-- 12-3. 글 끌어올리기 (100P · 본인 글 · open 상태만)
+create or replace function public.bump_lounge_post(p_post_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_post public.lounge_posts%rowtype;
+  v_fee integer := coalesce((select value from public.point_rules where key = 'fee_bump'), 100);
+  v_bal integer;
+begin
+  if v_uid is null then raise exception 'not_authenticated'; end if;
+  select * into v_post from public.lounge_posts where id = p_post_id for update;
+  if not found then raise exception 'post_not_found'; end if;
+  if v_post.author_id <> v_uid then raise exception 'not_author'; end if;
+  if v_post.status <> 'open' then raise exception 'post_not_open'; end if;
+
+  update public.profiles
+     set points = points - v_fee, updated_at = now()
+   where id = v_uid and points >= v_fee
+  returning points into v_bal;
+  if v_bal is null then raise exception 'insufficient_points'; end if;
+
+  update public.lounge_posts set bumped_at = now(), updated_at = now() where id = p_post_id;
+  insert into public.point_ledger (user_id, amount, balance_after, reason, memo)
+  values (v_uid, -v_fee, v_bal, 'post_bump', '글 끌어올리기');
+
+  return jsonb_build_object('ok', true, 'fee', v_fee, 'points_balance', v_bal);
+end;
+$$;
+
+-- 12-4. 글 신고 (본인 글 불가 · 1인 1회 · 누적 3건이면 자동 숨김)
+create or replace function public.report_lounge_post(p_post_id uuid, p_reason text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_post public.lounge_posts%rowtype;
+  v_threshold integer := coalesce((select value from public.point_rules where key = 'report_hide_threshold'), 3);
+  v_count integer;
+begin
+  if v_uid is null then raise exception 'not_authenticated'; end if;
+  if char_length(trim(coalesce(p_reason, ''))) < 2 then raise exception 'reason_required'; end if;
+  select * into v_post from public.lounge_posts where id = p_post_id for update;
+  if not found then raise exception 'post_not_found'; end if;
+  if v_post.author_id = v_uid then raise exception 'cannot_report_own_post'; end if;
+  if exists (select 1 from public.lounge_reports where post_id = p_post_id and reporter_id = v_uid) then
+    raise exception 'already_reported';
+  end if;
+
+  insert into public.lounge_reports (post_id, reporter_id, reason)
+  values (p_post_id, v_uid, trim(p_reason));
+
+  v_count := v_post.report_count + 1;
+  update public.lounge_posts
+     set report_count = v_count,
+         status = case when v_count >= v_threshold then 'hidden' else status end,
+         updated_at = now()
+   where id = p_post_id;
+
+  return jsonb_build_object('ok', true, 'report_count', v_count, 'hidden', v_count >= v_threshold);
+end;
+$$;
+
+-- ---------------------------------------------------------------
+-- 13. 권한 (anon · authenticated)
+-- ---------------------------------------------------------------
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles to authenticated;
+grant insert, update on public.profiles to authenticated;
+grant select on public.point_rules to anon, authenticated;
+grant select on public.point_ledger to authenticated;
+grant select, insert, update, delete on public.lounge_posts to authenticated;
+grant select on public.lounge_posts to anon;
+grant select on public.lounge_images to anon, authenticated;
+grant insert, delete on public.lounge_images to authenticated;
+grant select, insert on public.lounge_reports to authenticated;
+grant select, insert, update on public.chat_rooms to authenticated;
+grant select, insert, update, delete on public.chat_messages to authenticated;
+grant select, insert, update, delete on public.push_subscriptions to authenticated;
+grant execute on function public.daily_checkin() to authenticated;
+grant execute on function public.apply_referral(text) to authenticated;
+grant execute on function public.bump_lounge_post(uuid) to authenticated;
+grant execute on function public.report_lounge_post(uuid, text) to authenticated;
+
+-- 끝.
