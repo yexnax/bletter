@@ -185,6 +185,8 @@
       desc.textContent = "로그인하면 하루 한 번, 100~500P가 들어와요.";
       renderStreak(0);
       if (label) label.textContent = "로그인하면 연속 출석이 쌓여요";
+      setLetterResult("", false);
+      updateHeroStatus();
       return;
     }
     var profile = A.getProfile();
@@ -214,6 +216,7 @@
         ? "연속 " + streak + "일째 · " + (streak % 7 === 0 ? "7일 보너스 받음" : (7 - (streak % 7)) + "일 더 모으면 +" + fmtNum(rules.streak_bonus) + "P")
         : "아직 연속 출석 0일";
     }
+    updateHeroStatus();
   }
   function setLetterResult(msg, isError) {
     var el = $("#letterResult");
@@ -944,9 +947,11 @@
     if (!el) return;
     if (A && A.isLoggedIn()) {
       var p = A.getProfile();
-      el.textContent = p
-        ? (p.nickname || "크리에이터") + "님 · 오늘의 레터를 열어 보세요."
-        : "로그인됐어요. 오늘의 레터를 열어 보세요.";
+      if (!p) { el.textContent = "로그인됐어요. 오늘의 레터를 열어 보세요."; return; }
+      var nick = p.nickname || "크리에이터";
+      el.textContent = p.last_checkin_date === kstTodayStr()
+        ? nick + "님 · 오늘의 레터를 열었어요. 게시판에서 인사해 보세요."
+        : nick + "님 · 오늘의 레터를 열어 보세요.";
     } else {
       el.textContent = "로그인하면 포인트가 쌓이고 글을 올릴 수 있어요.";
     }
