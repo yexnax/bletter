@@ -51,6 +51,27 @@ window.SITE_CONFIG = {
     text: "",
     link: "",
     image: ""
+  },
+
+  // ── 캠페인 목록 중간 '브랜드 광고·등록' 네이티브 하우스 카드 ────────
+  //   · 팝업·전면·상단 고정 배너가 아니라, 캠페인 그리드 안에 일반 카드와
+  //     같은 결로 딱 1장 들어갑니다. (첫 페이지에서 결과가 12건 이상일 때만 노출)
+  //   · insertAfter 번째 캠페인 카드 뒤에 1회만 삽입됩니다.
+  //     (모바일 2열 기준 6줄 아래 · 데스크톱 4열 기준 3줄 아래)
+  //   · 나중에 실제 유료 스폰서가 들어오면 이 객체 값만 바꾸면 바로 광고 카드로
+  //     교체됩니다. 외부 링크는 external: true · sponsored: true 로 두세요.
+  houseCard: {
+    enabled: true,
+    badge: "PARTNER",
+    eyebrow: "브랜드 광고·등록",
+    title: "이 자리에 브랜드 캠페인을 올려 보세요",
+    body: "협업을 찾는 크리에이터에게 상단 추천 슬롯·직접 등록으로 바로 도달하세요.",
+    cta: "소개서 보기 →",
+    href: "about.html",
+    insertAfter: 12,
+    external: false,   // true면 새 탭으로 열고 rel="noopener noreferrer" 적용 (외부 스폰서 링크용)
+    sponsored: false,  // 유료 스폰서 교체 시 true → rel에 sponsored 추가
+    image: ""          // (선택) 유료 스폰서 로고·이미지 URL — 비우면 브랜드 워터마크 카드
   }
 };
 

@@ -21,7 +21,8 @@
     dataUrl: "./data/campaigns.json",
     popularKeywords: [],
     adsense: { enabled: false, client: "", slots: { top: "", infeed: "", sidebar: "" } },
-    sponsor: { enabled: false, label: "스폰서", title: "", text: "", link: "", image: "" }
+    sponsor: { enabled: false, label: "스폰서", title: "", text: "", link: "", image: "" },
+    houseCard: { enabled: false, badge: "PARTNER", eyebrow: "브랜드 광고·등록", title: "", body: "", cta: "", href: "about.html", insertAfter: 12, external: false, sponsored: false, image: "" }
   }, window.SITE_CONFIG || {});
 
   // 채널: data/campaigns.json의 원본 값(canonical)은 그대로 쓰고, 화면 표기만 직관적인 이름으로 매핑한다.
@@ -76,6 +77,7 @@
   var ALL = [];           // 사용 가능한(마감 안 지난) 캠페인
   var FILTERED = [];
   var rendered = 0;
+  var houseInserted = false; // 현재 그리드에 하우스 카드를 이미 넣었는지 (apply마다 리셋 · 1회만)
   var todayStr = "";
   var counts = { channel: {}, type: {}, region: {}, source: {}, category: {} };
   var sourceNames = {};
@@ -615,6 +617,7 @@
     var grid = $("#cardGrid");
     grid.innerHTML = "";
     rendered = 0;
+    houseInserted = false;
     syncURL();
     syncChipStates();
     applyFacetCounts();
@@ -818,14 +821,129 @@
     return node;
   }
 
+  /* ── 브랜드 광고·등록 네이티브 하우스 카드 ─────────────────────────
+     - 팝업·상단 고정 배너 없이 캠페인 그리드 안에 일반 카드와 같은 결로 1장.
+     - CFG.houseCard 값만 바꾸면 실제 유료 스폰서 카드로 바로 교체된다.
+     - 결과가 insertAfter건 이상일 때, 그 insertAfter번째 카드 뒤에 1회만 삽입.
+       (모바일 2열 6줄 아래 · 데스크톱 4열 3줄 아래 — 검색 결과가 적으면 숨김) */
+  function houseCardConfig() {
+    var hc = CFG.houseCard;
+    if (!hc || !hc.enabled || !hc.title) return null;
+    var href = String(hc.href || "").trim();
+    if (!href) return null;
+    var insertAfter = parseInt(hc.insertAfter, 10);
+    if (!(insertAfter > 0)) insertAfter = 12;
+    return {
+      badge: String(hc.badge || ""),
+      eyebrow: String(hc.eyebrow || "브랜드 광고·등록"),
+      title: String(hc.title || ""),
+      body: String(hc.body || ""),
+      cta: String(hc.cta || ""),
+      href: href,
+      insertAfter: insertAfter,
+      external: !!hc.external,
+      sponsored: !!hc.sponsored,
+      image: String(hc.image || ""),
+      ariaLabel: String(hc.ariaLabel || "")
+    };
+  }
+
+  function createHouseCard(hc) {
+    var a = document.createElement("a");
+    a.className = "card card-house";
+    a.href = hc.href;
+    if (hc.external) {
+      a.target = "_blank";
+      a.rel = "noopener noreferrer" + (hc.sponsored ? " sponsored" : "");
+    } else if (hc.sponsored) {
+      a.rel = "sponsored";
+    }
+    var ctaLabel = hc.cta.replace(/[→↗>\s]+$/g, "").trim();
+    a.setAttribute("aria-label", hc.ariaLabel || [hc.eyebrow, hc.title, ctaLabel].filter(Boolean).join(" — "));
+    a.setAttribute("data-house-card", "1");
+
+    var visual = document.createElement("span");
+    visual.className = "card-house-visual";
+    visual.setAttribute("aria-hidden", "true");
+    if (hc.image) {
+      var img = document.createElement("img");
+      img.className = "card-house-img";
+      img.src = hc.image;
+      img.alt = "";
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.setAttribute("referrerpolicy", "no-referrer");
+      visual.appendChild(img);
+    } else {
+      var mark = document.createElement("span");
+      mark.className = "card-house-mark";
+      mark.textContent = "B";
+      visual.appendChild(mark);
+    }
+    if (hc.badge) {
+      var badge = document.createElement("span");
+      badge.className = "card-house-badge";
+      badge.textContent = hc.badge;
+      visual.appendChild(badge);
+    }
+    var arrow = document.createElement("span");
+    arrow.className = "card-house-arrow";
+    arrow.textContent = "↗";
+    visual.appendChild(arrow);
+    if (hc.eyebrow) {
+      var eyebrow = document.createElement("span");
+      eyebrow.className = "card-house-eyebrow";
+      eyebrow.textContent = hc.eyebrow;
+      visual.appendChild(eyebrow);
+    }
+
+    var body = document.createElement("span");
+    body.className = "card-house-body";
+    var title = document.createElement("strong");
+    title.className = "card-house-title";
+    title.textContent = hc.title;
+    body.appendChild(title);
+    if (hc.body) {
+      var text = document.createElement("span");
+      text.className = "card-house-text";
+      text.textContent = hc.body;
+      body.appendChild(text);
+    }
+    var foot = document.createElement("span");
+    foot.className = "card-house-foot";
+    var meta = document.createElement("span");
+    meta.className = "card-house-meta";
+    meta.textContent = CFG.siteNameEn || CFG.siteName || "Bletter";
+    meta.setAttribute("aria-hidden", "true");
+    foot.appendChild(meta);
+    if (hc.cta) {
+      var cta = document.createElement("span");
+      cta.className = "card-house-cta";
+      cta.textContent = hc.cta;
+      foot.appendChild(cta);
+    }
+    body.appendChild(foot);
+
+    a.appendChild(visual);
+    a.appendChild(body);
+    return a;
+  }
+
   function renderChunk() {
     var grid = $("#cardGrid");
     var frag = document.createDocumentFragment();
     var end = Math.min(FILTERED.length, rendered + PAGE_SIZE);
     var added = 0;
+    var hc = houseCardConfig();
+    var houseReady = !!(hc && FILTERED.length >= hc.insertAfter);
     for (var i = rendered; i < end; i++) {
       frag.appendChild(createCard(FILTERED[i], i));
       added++;
+      // 그리드 첫 페이지: insertAfter번째 카드 뒤에 네이티브 하우스 카드 1장 (1회만)
+      if (houseReady && !houseInserted && (i + 1) === hc.insertAfter) {
+        frag.appendChild(createHouseCard(hc));
+        houseInserted = true;
+      }
       if ((i + 1) % AD_EVERY === 0 && (i + 1) < FILTERED.length) {
         var ad = document.createElement("div");
         ad.className = "ad-slot ad-infeed";
