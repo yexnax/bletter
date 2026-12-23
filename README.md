@@ -476,6 +476,17 @@ python3 scripts/validate_data.py data/campaigns.json
 | i18n | 4개국어(KO·EN·中文·日本語) 사전에 새 탭·계정 섹션 문구 추가 |
 | 캐시 | 전 페이지 `?v=20261224-chattabs1`, `sw.js` `bletter-v34` |
 
+### 2026-12-24 (2) 출석 10~30P · 7일 보너스 100P · 중복 1:1 채팅 버튼 정리 · 포인트 내역 오류 수정 · 비로그인 지원 3회 제한
+
+| 항목 | 결과 |
+| --- | --- |
+| 오늘의 레터 보상 | 일일 출석 `100~300P` → **`10~30P`**(`10P` 90% · `20P` 8% · `30P` 2%), 7일 연속 출석 보너스 `1,000P` → **`100P`**. 가입·추천인 `1,000P`, 글쓰기 `10P`는 그대로 |
+| DB (`Supabase`) | `point_rules`: `daily_min 10` · `daily_max 30` · `daily_weight_10/20/30`(90/8/2 신규 키, 구 `daily_weight_100/200/300` 삭제) · `streak_bonus 100`. `daily_checkin()` 재정의 → 100k회 시뮬레이션 `90.06 / 8.04 / 1.91%`. `supabase/migrations/2026-12-24_daily_checkin_10_30p_streak_100p.sql` + `schema.sql` 동기화 |
+| 포인트 내역 오류 수정 | 7일 보너스 지급 시 `daily_checkin` 원장 행이 보너스를 함께 포함해 `point_ledger` 합이 실제 잔액보다 100P 크게 남던 문제 수정 — 출석 적립(`v_points`)과 보너스(`v_bonus`)를 각각 정확한 `balance_after`로 별도 기록. 계정 모달 내역을 `created_at` → `id` 내림차순 정렬, 원장 사유·메모 4개국어 라벨 + `· 잔액` 패턴 번역 추가, `daily_checkin·streak_bonus·post_fee·reward_escrow·reward_refund·post_bump·referral_bonus·signup_bonus` 라벨 누락 없음 |
+| 중복 채팅 진입 버튼 정리 | 히어로 `#heroChatBtn` · 게시판 `#boardChatBtn` · 플로팅 `#chatFab` · 계정 모달 `#accountChatBtn` 제거(+ 관련 JS/CSS). 유지: 헤더 우측 말풍선 `.header-chat-btn`(+안 읽은 배지) 1개, 글 상세의 `💬 1:1 채팅하기`(`#detailChatBtn`, 작성자와 새 대화) |
+| 비로그인 지원 3회 제한 | `localStorage` `bletter_guest_applied_ids`에 서로 다른 캠페인 ID를 3개까지 기록해 통과, 4번째 새 캠페인 클릭부터 `openAuthModal` 로그인/가입 모달(가입 1,000P · 친구 초대 코드 양쪽 1,000P 안내, 4개국어). 같은 캠페인 재클릭은 횟수 미증가, 로그인 회원은 무제한 |
+| 캐시 | 전 페이지 `?v=20261224-checkin1`, `sw.js` `bletter-v35` |
+
 ---
 
 ## 10. 남은 일 / 다음 단계

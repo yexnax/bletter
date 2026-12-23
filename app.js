@@ -1332,12 +1332,56 @@
     if (location.hash === "#about") openAboutModal();
   }
 
+  /* ------------------------------------------- 비로그인 캠페인 지원 횟수 제한
+     - 로그인 전에는 서로 다른 캠페인 3개까지 원본 사이트로 바로 이동
+     - 4번째 새 캠페인부터는 auth.js 로그인/가입 모달로 부드럽게 유도 (이미 센 캠페인 재클릭은 허용) */
+  var GUEST_APPLY_KEY = "bletter_guest_applied_ids";
+  var GUEST_APPLY_LIMIT = 3;
+  var GUEST_APPLY_MSG = "무료 가입하고 계속 지원해 보세요! 찜한 캠페인·지원 내역·마감 알림까지 자동 저장되고, 가입하면 1,000P를 드려요. 친구 초대 코드를 입력하면 나도 친구도 1,000P씩 받아요.";
+  function readGuestAppliedIds() {
+    try {
+      var raw = localStorage.getItem(GUEST_APPLY_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(arr)) return [];
+      return arr.map(function (v) { return String(v); });
+    } catch (e) { return []; }
+  }
+  function saveGuestAppliedIds(ids) {
+    try { localStorage.setItem(GUEST_APPLY_KEY, JSON.stringify(ids)); } catch (e) { /* 저장 불가 환경은 기존처럼 이동 */ }
+  }
+  function guardGuestApply(e) {
+    if (e.defaultPrevented) return;
+    if (e.button != null && e.button !== 0) return;
+    var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+    if (!a) return;
+    var card = a.closest("article.card[data-id]");
+    if (!card) return;
+    var id = String(card.dataset.id || "");
+    if (!id) return;
+    var A = window.BletterAuth;
+    if (A && typeof A.isLoggedIn === "function" && A.isLoggedIn()) return;
+    var ids = readGuestAppliedIds();
+    if (ids.indexOf(id) !== -1) return;
+    if (ids.length < GUEST_APPLY_LIMIT) {
+      ids.push(id);
+      saveGuestAppliedIds(ids);
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    if (A && typeof A.openAuthModal === "function") A.openAuthModal("login", GUEST_APPLY_MSG);
+  }
+  function bindGuestApplyLimit() {
+    document.addEventListener("click", guardGuestApply, true);
+  }
+
   /* ------------------------------------------------------------- init */
   function init() {
     applyConfig();
     // 광고 설정이 켜져 있을 때만 광고 슬롯을 화면에 노출한다.
     document.documentElement.classList.toggle("ads-on", adsActive());
     bindEvents();
+    bindGuestApplyLimit();
     initAboutModal();
     // 정적 광고 슬롯(상단·사이드바) 채우기 — 설정 전이면 숨김
     $$(".ad-slot[data-ad]").forEach(function (el) { fillAdSlot(el); });

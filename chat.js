@@ -200,7 +200,7 @@
   function renderUnreadBadges(total) {
     state.unreadTotal = Number(total || 0);
     var n = state.unreadTotal;
-    $$("[data-open-chat], #headerChatBtn").forEach(function (btn) {
+    $$("#headerChatBtn").forEach(function (btn) {
       var b = btn.querySelector(".chat-badge");
       if (n > 0) {
         if (!b) {
@@ -217,7 +217,7 @@
         btn.setAttribute("aria-label", "1:1 채팅 열기" + (n > 0 ? " · 안 읽은 메시지 " + n + "개" : ""));
       }
     });
-    // 헤더 내 계정 칩 · 마이페이지(계정 모달) 안 1:1 채팅 버튼에도 같은 숫자 배지 동기화
+    // 헤더 내 계정 칩의 안 읽은 메시지 배지에도 같은 숫자 동기화
     var A = window.BletterAuth;
     if (A && typeof A.setChatUnread === "function") {
       try { A.setChatUnread(n); } catch (e) { /* noop */ }

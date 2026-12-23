@@ -2072,9 +2072,7 @@ body.modal-open { overflow: hidden; }
    라운지 v3 — 1:1 채팅(진입 버튼 · 드로어) · 교환·쉐어 사진 첨부
    ═════════════════════════════════════════════════════════════ */
 
-/* 히어로/게시판 1:1 채팅 버튼 */
-.lounge-chat-btn { gap: 6px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
-.lounge-chat-btn svg { color: var(--ink); flex: none; }
+/* 히어로 알림 버튼 */
 .lounge-hero-iconbtn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 40px; height: 40px; border: 1px solid var(--line-strong); border-radius: 8px;
@@ -2082,26 +2080,6 @@ body.modal-open { overflow: hidden; }
 }
 .lounge-hero-iconbtn:hover { border-color: var(--ink); color: var(--ink); }
 .board-meta-actions { display: inline-flex; align-items: center; gap: 12px; }
-.board-chat-btn {
-  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px;
-  border: 1px solid var(--line-strong); border-radius: var(--pill); background: #fff;
-  font-family: inherit; font-size: 11.5px; font-weight: 700; color: var(--ink-2);
-  transition: border-color .14s, color .14s, background .14s;
-}
-.board-chat-btn:hover { border-color: var(--ink); color: var(--ink); background: var(--butter-50); }
-
-/* 플로팅 1:1 채팅 버튼 (오른쪽 아래) */
-.chat-fab {
-  position: fixed; right: 18px; bottom: 22px; z-index: 60;
-  display: inline-flex; align-items: center; gap: 7px; height: 44px; padding: 0 16px 0 14px;
-  border: 0; border-radius: var(--pill); background: var(--ink); color: #fff;
-  font-family: inherit; font-size: 12.5px; font-weight: 700; letter-spacing: -.01em;
-  box-shadow: 0 8px 22px rgba(24, 24, 27, .2);
-  transition: background .14s, transform .14s;
-}
-.chat-fab svg { color: var(--butter-200); flex: none; }
-.chat-fab:hover { background: #27272A; transform: translateY(-1px); }
-.chat-fab:active { transform: translateY(0); }
 
 /* 글쓰기 — 교환·쉐어 사진 첨부 */
 .write-images { display: grid; gap: 8px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
@@ -2279,7 +2257,6 @@ body.chat-open { overflow: hidden; }
 .chat-send-btn:disabled { opacity: .5; }
 
 @media (max-width: 720px) {
-  .chat-fab { right: 12px; bottom: 16px; height: 40px; padding: 0 13px 0 11px; font-size: 12px; }
   .lounge-hero-iconbtn { width: 38px; height: 38px; }
   .write-images-grid { gap: 5px; }
   .chat-drawer { width: 100vw; border-left: 0; }
@@ -2421,23 +2398,6 @@ body.chat-open { overflow: hidden; }
   color: var(--ink); font-family: var(--font-en); font-size: 9.5px; font-weight: 700; line-height: 1;
   pointer-events: none;
 }
-
-.account-chat {
-  display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 12px; padding: 11px 12px;
-  border: 1px solid var(--ink); border-radius: 11px; background: var(--butter-100); color: var(--ink);
-  font-family: inherit; text-align: left; cursor: pointer; transition: background .14s;
-}
-.account-chat:hover { background: var(--butter-200); }
-.account-chat-icon {
-  flex: none; display: inline-flex; align-items: center; justify-content: center;
-  width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: var(--butter-200);
-}
-.account-chat-icon svg { display: block; }
-.account-chat-text { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; }
-.account-chat-text strong { font-size: 13.5px; font-weight: 800; letter-spacing: -.02em; }
-.account-chat-text small { font-size: 11px; font-weight: 600; color: var(--ink-2); line-height: 1.4; }
-.account-chat-badge { min-width: 20px; height: 20px; padding: 0 6px; font-size: 11px; }
-.account-chat-arrow { flex: none; font-family: var(--font-en); font-size: 14px; font-weight: 700; color: var(--ink); }
 
 .auth-toast.is-clickable { pointer-events: auto; cursor: pointer; }
 .auth-toast.is-clickable::after { content: " →"; font-family: var(--font-en); color: var(--butter-200); }

@@ -64,10 +64,10 @@
   var rules = {
     signup_bonus: 1000,
     referral_bonus_invitee: 1000,
-    daily_min: 100,
-    daily_max: 300,
+    daily_min: 10,
+    daily_max: 30,
     streak_bonus_every: 7,
-    streak_bonus: 1000,
+    streak_bonus: 100,
     fee_post_together: 10,
     fee_post_swap: 10,
     fee_post_daily: 10,
@@ -307,7 +307,7 @@
       if (envBtn) envBtn.classList.remove("is-opened");
       if (envLabel) envLabel.textContent = "로그인하고 오늘의 레터 열기";
       heading.textContent = "오늘의 레터가 도착했어요";
-      desc.textContent = "로그인하면 하루 한 번, 100~300P가 들어와요.";
+      desc.textContent = "로그인하면 하루 한 번, 10~30P가 들어와요.";
       renderStreak(0);
       if (label) label.textContent = "로그인하면 연속 출석이 쌓여요";
       setLetterResult("", false);
@@ -333,7 +333,7 @@
       desc.textContent = "연속 " + streak + "일째! 오늘 봉투를 열면 기록이 이어져요.";
     } else {
       heading.textContent = "오늘의 레터가 도착했어요";
-      desc.textContent = "봉투를 누르면 오늘의 레터가 열려요. 100~300P가 들어와요.";
+      desc.textContent = "봉투를 누르면 오늘의 레터가 열려요. 10~30P가 들어와요.";
     }
     renderStreak(streakFilled(streak));
     if (label) {
@@ -355,7 +355,7 @@
   function openDaily() {
     if (!A) return;
     if (!A.isLoggedIn()) {
-      A.openAuthModal("login", "오늘의 레터를 열려면 로그인이 필요해요. 로그인하면 하루 한 번 100~300P가 들어와요.");
+      A.openAuthModal("login", "오늘의 레터를 열려면 로그인이 필요해요. 로그인하면 하루 한 번 10~30P가 들어와요.");
       return;
     }
     if (dailyChecking) return;
@@ -1395,12 +1395,6 @@
   var pendingWrite = null;
 
   function bindUI() {
-    $$("[data-open-chat]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        if (window.BletterChat && window.BletterChat.open) window.BletterChat.open();
-        else toast(SOON_MSG);
-      });
-    });
     $$("[data-notify-chat]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         if (window.BletterChat && window.BletterChat.enablePush) window.BletterChat.enablePush();

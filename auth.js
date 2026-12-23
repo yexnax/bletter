@@ -423,26 +423,11 @@
   }
 
   /* ------------------------------------------- 1:1 채팅 안 읽음 배지 */
-  function updateAccountChatBadge() {
-    var btn = $("#accountChatBtn");
-    if (!btn) return;
-    var n = Number(state.chatUnread || 0);
-    var b = $("#accountChatBadge", btn);
-    if (b) {
-      if (n > 0) { b.hidden = false; b.textContent = n > 99 ? "99+" : String(n); }
-      else { b.hidden = true; b.textContent = "0"; }
-    }
-    var sub = btn.querySelector(".account-chat-text small");
-    if (sub) sub.textContent = n > 0 ? "새 메시지 " + n + "개를 확인해 보세요" : "라운지·협업 제안 메시지를 여기서 바로 확인해요";
-    btn.setAttribute("aria-label", "1:1 채팅 열기" + (n > 0 ? " · 안 읽은 메시지 " + n + "개" : ""));
-  }
-
   function setChatUnread(n) {
     var v = Math.max(0, Number(n) || 0);
     if (v === state.chatUnread) return;
     state.chatUnread = v;
     updateChip();
-    updateAccountChatBadge();
   }
 
   /* --------------------------------------------------------- modal infra */
@@ -1067,15 +1052,6 @@
             '<div class="account-stat"><span>브레터 포인트</span><strong id="accountPoints">' + esc(fmtPoints(p.points || 0)) + "</strong></div>" +
             '<div class="account-stat"><span>연속 출석</span><strong id="accountStreak">' + esc((p.streak_count || 0) + "일") + "</strong></div>" +
           "</div>" +
-          '<button type="button" class="account-chat" id="accountChatBtn" aria-label="1:1 채팅 열기' + (unread > 0 ? " · 안 읽은 메시지 " + unread + "개" : "") + '">' +
-            '<span class="account-chat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>' +
-            '<span class="account-chat-text">' +
-              '<strong>1:1 채팅</strong>' +
-              '<small>' + (unread > 0 ? "새 메시지 " + unread + "개를 확인해 보세요" : "라운지·협업 제안 메시지를 여기서 바로 확인해요") + '</small>' +
-            '</span>' +
-            '<span class="chat-badge account-chat-badge" id="accountChatBadge"' + (unread > 0 ? "" : " hidden") + '>' + (unread > 99 ? "99+" : String(unread || 0)) + '</span>' +
-            '<span class="account-chat-arrow" aria-hidden="true">→</span>' +
-          '</button>' +
           '<button type="button" class="account-checkin" id="accountCheckinBtn">오늘의 레터 열기 <span aria-hidden="true">→</span></button>' +
           '<div class="account-recovery-banner" id="accountRecoveryBanner" role="status" aria-live="polite" hidden>재설정 링크로 접속했어요. 아래에서 새 비밀번호를 입력해 주세요.</div>' +
           '<div class="account-pw" id="accountPassword">' +
@@ -1163,6 +1139,7 @@
     sb.from("point_ledger")
       .select("id,amount,balance_after,reason,memo,created_at")
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(20)
       .then(function (res) {
         if (res.error) { pushErr(res.error); renderLedger([]); return; }
@@ -1255,20 +1232,7 @@
     loadSocial();
     loadBrandProfile();
 
-    // 마이페이지 안 [1:1 채팅] — 누르면 계정 모달을 닫고 바로 채팅 드로어를 엽니다.
-    var chatBtn = $("#accountChatBtn");
-    if (chatBtn) {
-      chatBtn.addEventListener("click", function () {
-        closeModal();
-        var C = window.BletterChat;
-        if (C && typeof C.open === "function") {
-          setTimeout(function () { C.open(); }, 0);
-        } else {
-          location.href = "./lounge.html";
-        }
-      });
-    }
-    // 계정 모달을 열 때 안 읽은 메시지를 한 번 더 최신으로 맞춥니다.
+    // 계정 모달을 열 때 안 읽은 메시지를 한 번 더 최신으로 맞춥니다. (헤더 말풍선 배지 반영)
     if (window.BletterChat && typeof window.BletterChat.refreshUnread === "function") {
       try { window.BletterChat.refreshUnread(); } catch (e) { /* noop */ }
     }
