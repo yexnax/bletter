@@ -278,7 +278,7 @@
         '<div class="modal-body auth-body">' +
           '<p class="auth-eyebrow">BLETTER ACCOUNT</p>' +
           '<h2 class="auth-title" id="authModalTitle">브레터 시작하기</h2>' +
-          '<p class="auth-lead" id="authLead">가입하면 <strong>1,000P</strong>가 바로 들어와요. 이메일로 10초면 충분해요.</p>' +
+          '<p class="auth-lead" id="authLead">가입하면 <strong>1,000P</strong>가 바로 들어와요. 가입 즉시 로그인돼요 — 이메일로 10초면 충분해요.</p>' +
 
           '<div class="auth-social">' +
             '<button type="button" class="auth-social-btn" data-oauth="google">' +
@@ -349,7 +349,7 @@
     if (lead) {
       lead.hidden = false;
       lead.innerHTML = isSignup
-        ? "가입하면 <strong>1,000P</strong>가 바로 들어와요. 이메일로 10초면 충분해요."
+        ? "가입하면 <strong>1,000P</strong>가 바로 들어와요. 가입 즉시 로그인돼요 — 이메일로 10초면 충분해요."
         : "다시 만나서 반가워요. 이메일과 비밀번호로 로그인해 주세요.";
     }
     var title = $("#authModalTitle", root);
@@ -490,11 +490,11 @@
             return;
           }
           if (session) {
-            // Confirm email 이 꺼져 있어 바로 로그인된 경우
+            // Confirm email 이 꺼져 있어 바로 로그인된 경우 (현재 운영 설정)
             return applySession(session).then(function (profile) {
               emit();
               closeModal();
-              toast("환영해요! " + ((profile && profile.nickname) || nickname) + "님, 1,000P가 들어왔어요.");
+              toast("가입 완료! 바로 로그인됐어요 · 가입 축하 1,000P가 들어왔어요.");
               afterAuthSuccess();
             });
           }
