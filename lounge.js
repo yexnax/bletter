@@ -107,7 +107,7 @@
   // contactMethod 기준 — 글 본문 [연락 방법] 마커 뒤에 "라벨 · 값" 으로 저장해 기존 DB·글과도 호환됩니다.
   var CONTACT_METHODS = {
     chat: { label: "브레터 1:1 채팅", placeholder: "앱 안에서 바로 대화해요", noValue: true },
-    instagram: { label: "인스타그램 DM", placeholder: "@아이디 (예: @yexna)" },
+    instagram: { label: "인스타그램 DM", placeholder: "@아이디 (예: @my_id)" },
     openchat: { label: "카카오 오픈채팅", placeholder: "오픈채팅 링크 (https://open.kakao.com/...)" },
     email: { label: "이메일", placeholder: "name@example.com" },
     other: { label: "기타", placeholder: "연락처를 적어 주세요" }

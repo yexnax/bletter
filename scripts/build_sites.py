@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Build sites.json: 171 sites extracted from yexnax blog notice + supplemental major sites.
+"""Build sites.json: 171 sites extracted from a blog notice (post log no. 221986096185) + supplemental major sites.
 
 Inputs (in repo):
-  raw/sites_from_blog.json  - parsed from https://m.blog.naver.com/yexnax/221986096185
+  raw/sites_from_blog.json  - parsed blog notice (post log no. 221986096185)
   raw/probe_results.json    - HTTP probe result of each site (scripts/probe_sites.py)
 Output:
   sites.json
@@ -271,8 +271,6 @@ def main():
     doc = {
         "generated_at": datetime.now(KST).isoformat(timespec="seconds"),
         "blog_source": {
-            "url": "https://blog.naver.com/yexnax/221986096185",
-            "mobile_url": "https://m.blog.naver.com/yexnax/221986096185",
             "title": "[공지] 블로그 인스타 체험단·협찬 리스트 171개",
             "category": "정보",
             "published": "2020-06-01 13:23 KST",

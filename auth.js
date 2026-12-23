@@ -92,15 +92,100 @@
 
   // 내 소셜 채널 7종 — creator_social_profiles (본인·관리자/광고주만 열람, 다른 회원 비공개)
   var SOCIAL_FIELDS = [
-    { key: "instagram", label: "인스타그램", ph: "@yexna" },
-    { key: "youtube", label: "유튜브", ph: "https://www.youtube.com/@..." },
-    { key: "tiktok", label: "틱톡", ph: "@yexna" },
-    { key: "blog", label: "네이버 블로그", ph: "https://blog.naver.com/..." },
-    { key: "threads", label: "스레드", ph: "https://www.threads.net/@..." },
-    { key: "xiaohongshu", label: "샤오홍슈", ph: "@yexna 또는 프로필 주소" },
-    { key: "naver_clip", label: "네이버 클립", ph: "https://clip.naver.com/@..." }
+    { key: "instagram", label: "인스타그램", ph: "@아이디" },
+    { key: "youtube", label: "유튜브", ph: "https://www.youtube.com/@채널아이디" },
+    { key: "tiktok", label: "틱톡", ph: "@아이디" },
+    { key: "blog", label: "네이버 블로그", ph: "https://blog.naver.com/아이디" },
+    { key: "threads", label: "스레드", ph: "https://www.threads.net/@아이디" },
+    { key: "xiaohongshu", label: "샤오홍슈", ph: "@아이디 또는 프로필 주소" },
+    { key: "naver_clip", label: "네이버 클립", ph: "https://clip.naver.com/@아이디" }
   ];
   var NICK_COOLDOWN_DAYS = 90;
+
+  // 비밀번호 재설정 메일 요청 가드(클라이언트 보강) — 기기(localStorage) + 정규화 이메일 기준
+  //   · 재발송 60초 쿨다운 (버튼에 남은 초 실시간 표시 · 쿨다운 중 비활성)
+  //   · 같은 이메일로 1시간에 최대 3회
+  //   · Supabase 서버 측 rate limit 오류 매핑(translateError)은 그대로 유지
+  var PW_RESET_COOLDOWN_MS = 60 * 1000;
+  var PW_RESET_HOURLY_MAX = 3;
+  var PW_RESET_HOURLY_WINDOW_MS = 60 * 60 * 1000;
+  var PW_RESET_STORE_PREFIX = "bletter_pwreset_v1:";
+  var PW_RESET_HOURLY_MSG = "보안을 위해 비밀번호 재설정 메일은 1시간에 최대 3회까지 요청할 수 있어요. 잠시 후 다시 시도해 주세요.";
+  var resetTimer = null;
+  var resetBusy = false;
+
+  function pwResetKey(email) {
+    var norm = String(email || "").trim().toLowerCase();
+    return norm ? PW_RESET_STORE_PREFIX + norm : "";
+  }
+
+  function pwResetWindowHits(hits, now) {
+    return (Array.isArray(hits) ? hits : []).filter(function (t) {
+      return typeof t === "number" && isFinite(t) && now - t >= 0 && now - t < PW_RESET_HOURLY_WINDOW_MS;
+    }).sort(function (a, b) { return a - b; });
+  }
+
+  function pwResetState(email) {
+    var st = { cooldownMs: 0, hourlyBlocked: false, hourWaitMs: 0, hits: 0 };
+    var key = pwResetKey(email);
+    if (!key) return st;
+    try {
+      var data = JSON.parse(localStorage.getItem(key) || "null") || {};
+      var now = Date.now();
+      var hits = pwResetWindowHits(data.hits, now);
+      var last = typeof data.last === "number" && isFinite(data.last) ? data.last : 0;
+      st.hits = hits.length;
+      if (last && now - last < PW_RESET_COOLDOWN_MS) st.cooldownMs = PW_RESET_COOLDOWN_MS - (now - last);
+      if (hits.length >= PW_RESET_HOURLY_MAX) {
+        st.hourlyBlocked = true;
+        st.hourWaitMs = Math.max(0, hits[hits.length - PW_RESET_HOURLY_MAX] + PW_RESET_HOURLY_WINDOW_MS - now);
+      }
+    } catch (e) { /* localStorage 차단·손상 시 서버 측 rate limit에 맡김 */ }
+    return st;
+  }
+
+  function pwResetRecord(email) {
+    var key = pwResetKey(email);
+    if (!key) return;
+    try {
+      var now = Date.now();
+      var prev = JSON.parse(localStorage.getItem(key) || "null") || {};
+      var hits = pwResetWindowHits(prev.hits, now);
+      hits.push(now);
+      localStorage.setItem(key, JSON.stringify({ last: now, hits: hits }));
+    } catch (e) { /* 저장 실패 시 서버 측 rate limit에 맡김 */ }
+  }
+
+  function stopResetTimer() {
+    if (resetTimer) { clearInterval(resetTimer); resetTimer = null; }
+  }
+
+  function refreshResetControls() {
+    var form = overlay ? $("#authResetForm", overlay) : null;
+    if (!form || form.hidden) { stopResetTimer(); return; }
+    var btn = form.querySelector('button[type="submit"]');
+    if (!btn) return;
+    if (resetBusy) return;
+    var email = (form.email && form.email.value ? form.email.value : "").trim();
+    var st = email.indexOf("@") !== -1 ? pwResetState(email) : { cooldownMs: 0, hourlyBlocked: false, hourWaitMs: 0, hits: 0 };
+    if (st.cooldownMs > 0) {
+      btn.disabled = true;
+      btn.textContent = "재설정 메일 보내기 (" + Math.ceil(st.cooldownMs / 1000) + "초 후)";
+      if (!resetTimer) resetTimer = setInterval(refreshResetControls, 500);
+      return;
+    }
+    stopResetTimer();
+    if (st.hourlyBlocked) {
+      btn.disabled = true;
+      btn.textContent = "재설정 메일 보내기";
+      showAuthMsg("authResetMsg", PW_RESET_HOURLY_MSG);
+      return;
+    }
+    btn.disabled = false;
+    btn.textContent = "재설정 메일 보내기";
+    var msgEl = $("#authResetMsg", overlay);
+    if (msgEl && !msgEl.hidden && msgEl.textContent.indexOf("재발송은 60초에") === 0) showAuthMsg("authResetMsg", "");
+  }
 
   /* ------------------------------------------------------------ helpers */
   function $(s, r) { return (r || document).querySelector(s); }
@@ -366,6 +451,8 @@
 
   function closeModal() {
     if (!overlay || overlay.hidden) return;
+    stopResetTimer();
+    resetBusy = false;
     overlay.hidden = true;
     overlay.innerHTML = "";
     if (modalKind === "account") recoveryFlow.active = false;
@@ -451,6 +538,7 @@
   function setAuthTab(tab) {
     var root = overlay;
     if (!root) return;
+    stopResetTimer();
     var isSignup = tab === "signup";
     $$("[data-auth-tab]", root).forEach(function (b) {
       if (b.classList.contains("auth-tab")) {
@@ -515,6 +603,7 @@
       if (prefillEmail) reset.email.value = prefillEmail;
       try { reset.email.focus(); } catch (e) { /* noop */ }
     }
+    refreshResetControls();
   }
 
   function showAuthMsg(id, msg, ok) {
@@ -544,6 +633,8 @@
       return;
     }
     openModalShell("auth");
+    stopResetTimer();
+    resetBusy = false;
     overlay.innerHTML = authModalHTML(mode === "signup" ? "signup" : "login");
     setAuthTab(mode === "signup" ? "signup" : "login");
     if (notice) {
@@ -687,6 +778,7 @@
     var resetBack = $("#authResetBack", overlay);
     if (resetBack) {
       resetBack.addEventListener("click", function () {
+        stopResetTimer();
         setAuthTab("login");
         var lf = $("#authLoginForm", overlay);
         if (lf && lf.email) { try { lf.email.focus(); } catch (e) { /* noop */ } }
@@ -694,22 +786,46 @@
     }
     var resetForm = $("#authResetForm", overlay);
     if (resetForm) {
+      if (resetForm.email) {
+        resetForm.email.addEventListener("input", function () {
+          if (resetBusy) return;
+          showAuthMsg("authResetMsg", "");
+          refreshResetControls();
+        });
+      }
       resetForm.addEventListener("submit", function (e) {
         e.preventDefault();
+        if (resetBusy) return;
         showAuthMsg("authResetMsg", "");
         var email = (resetForm.email.value || "").trim();
         if (!email || email.indexOf("@") === -1) return showAuthMsg("authResetMsg", "이메일 주소를 입력해 주세요.");
+        var guard = pwResetState(email);
+        if (guard.hourlyBlocked) return showAuthMsg("authResetMsg", PW_RESET_HOURLY_MSG);
+        if (guard.cooldownMs > 0) {
+          refreshResetControls();
+          return showAuthMsg("authResetMsg", "재발송은 60초에 한 번만 요청할 수 있어요. " + Math.ceil(guard.cooldownMs / 1000) + "초 후 다시 시도해 주세요.");
+        }
         var btn = resetForm.querySelector('button[type="submit"]');
+        resetBusy = true;
+        stopResetTimer();
         setBusy(btn, true, "보내는 중…");
         sb.auth.resetPasswordForEmail(email, {
           redirectTo: window.location.origin + window.location.pathname
         }).then(function (res) {
+          resetBusy = false;
           setBusy(btn, false);
-          if (res && res.error) return showAuthMsg("authResetMsg", translateError(res.error));
+          if (res && res.error) {
+            refreshResetControls();
+            return showAuthMsg("authResetMsg", translateError(res.error));
+          }
+          pwResetRecord(email);
+          refreshResetControls();
           // 가입 여부를 노출하지 않는 동일한 안내 문구
           showAuthMsg("authResetMsg", "입력하신 이메일로 비밀번호 재설정 링크를 보냈어요. 메일함(스팸함 포함)을 확인해 주세요.", true);
         }).catch(function (err) {
+          resetBusy = false;
           setBusy(btn, false);
+          refreshResetControls();
           showAuthMsg("authResetMsg", translateError(err));
         });
       });
