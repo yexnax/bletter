@@ -13,6 +13,12 @@
     <priority>0.6</priority>
   </url>
   <url>
+    <loc>https://bletter.kr/guide.html</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://bletter.kr/privacy.html</loc>
     <lastmod>2026-12-23</lastmod>
     <changefreq>yearly</changefreq>

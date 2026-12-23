@@ -78,6 +78,14 @@ window.SITE_CONFIG = {
 
   // ── Google AdSense ──────────────────────────────────────────────
   // 승인 후 client(예: "ca-pub-1234567890123456")와 슬롯 ID(data-ad-slot 숫자)를 넣고 enabled: true
+  //   → app.js의 adsActive()가 true가 되어 html.ads-on이 붙고, ensureAdsense()가
+  //     pagead2.googlesyndication.com 스크립트를 1회 주입한 뒤 각 슬롯(상단·목록 사이)에
+  //     <ins class="adsbygoogle"> + (adsbygoogle.push) 를 채웁니다.
+  //   → enabled:false 인 동안에는 .ad-slot 이 CSS로 display:none, 슬롯도 hidden 처리되어
+  //     빈 광고 박스나 콘솔 에러가 나지 않습니다.
+  //   → 승인 후 GitHub Pages 루트에 ads.txt 파일도 하나 만들어 두세요(권장, 없어도 광고는 게재됨):
+  //     google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0
+  //     (pub- 뒷부분은 client의 "ca-"를 뺀 숫자, 서명 f08c47fec0942fa0은 Google 고정값)
   adsense: {
     enabled: false,
     client: "",
@@ -104,7 +112,9 @@ window.SITE_CONFIG = {
  * - `[data-contact-email]` : 표시 텍스트를 contactEmail로 바꾸고, <a>면 mailto 링크도 건다
  * - `[data-contact-link]`  : mailto 링크(href)만 건다 (버튼 등)
  * - `[data-copy-email]`    : 복사 버튼의 data 값
- * 정적 페이지(about·privacy·terms)는 이 파일 뒤에 BletterContact.apply() 한 줄만 실행하면 된다. */
+ * - `[data-mailto-subject]`: 공통 contactEmail로 mailto 링크를 만들되 제목만 이 값으로 덮어쓴다
+ *                            (예: 상단 추천 슬롯 문의 → "[브레터] 상단 추천 슬롯 문의")
+ * 정적 페이지(about·guide·privacy·terms)는 이 파일 뒤에 BletterContact.apply() 한 줄만 실행하면 된다. */
 window.BletterContact = (function () {
   function mailto(subject) {
     var cfg = window.SITE_CONFIG || {};
@@ -126,6 +136,9 @@ window.BletterContact = (function () {
     });
     document.querySelectorAll("[data-copy-email]").forEach(function (el) {
       el.setAttribute("data-copy-email", email);
+    });
+    document.querySelectorAll("[data-mailto-subject]").forEach(function (el) {
+      el.setAttribute("href", mailto(el.getAttribute("data-mailto-subject")));
     });
   }
   return { mailto: mailto, apply: apply };

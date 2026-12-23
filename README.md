@@ -231,9 +231,11 @@ adsense: {
 }
 ```
 
-- `enabled: false`(기본)일 때는 점선 "광고 영역" 자리표시만 보이고 외부 스크립트를 전혀 불러오지 않습니다(빠름).
+- `enabled: false`(기본)일 때는 `html:not(.ads-on) .ad-slot { display:none }` 으로 광고 슬롯이 완전히 숨겨지고 외부 스크립트를 전혀 불러오지 않습니다(빈 박스·콘솔 에러 없음).
+- 승인 후 `client`를 넣으면 `app.js`의 `ensureAdsense()`가 `pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=...` 를 1회 주입하고, 각 슬롯(`top`·`infeed`)에 `<ins class="adsbygoogle">` + `adsbygoogle.push({})` 를 채웁니다.
+- 승인 후 저장소 루트에 `ads.txt`도 하나 추가해 두세요(권장, 없어도 광고는 게재됨): `google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0` — `pub-` 숫자는 `client`의 `ca-`를 뺀 값.
 - `sponsor.enabled = true` + `title/text/link` 를 넣으면 상단 슬롯에 **직접 판매한 스폰서 배너**가 표시됩니다(애드센스보다 단가 높음).
-- 애드센스는 **도메인 연결 + 방문자/콘텐츠 심사**가 필요합니다. `robots.txt`/개인정보 처리방침 문구는 승인 전에 보완하세요.
+- 애드센스는 **도메인 연결 + 방문자/콘텐츠 심사**가 필요합니다. `robots.txt`/개인정보 처리방침 문구는 승인 전에 보완하세요(2026-12-23 AdSense 쿠키·opt-out 문구와 `guide.html` 6편 반영 완료).
 
 ---
 
