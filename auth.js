@@ -324,7 +324,7 @@
             '<button type="button" class="auth-submit" data-auth-tab="login">로그인 화면으로</button>' +
           "</div>" +
         "</div>" +
-        '<div class="modal-foot auth-foot">브레터는 이메일 계정으로 안전하게 로그인해요 · 문의 <a href="mailto:ye@yexna.kr">ye@yexna.kr</a></div>' +
+        '<div class="modal-foot auth-foot">브레터는 이메일 계정으로 안전하게 로그인해요 · 문의 <a href="mailto:ad@bletter.kr">ad@bletter.kr</a></div>' +
       "</div>"
     );
   }

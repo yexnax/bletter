@@ -354,7 +354,7 @@ python3 scripts/validate_data.py data/campaigns.json
 | 돈 분리 | `rewardUnit`(`원`/`P`/`가치`) 도입 — 카드에 `원고료 50만 원`(그린) · `포인트 45만 P`(앰버) · `제공 28만 원 상당`(그레이) · `제공형`(중립) 배지로 구분. 정렬 `원고료 높은순`·`포인트 높은순`, 필터 바 `원고료 확정만` 토글 |
 | 경쟁률 | `applicants>0 && recruit>0`일 때 `경쟁률 {n}:1` 배지(소수 1자리, 10 이상 정수, ≤3:1 은 그린). 정렬 `경쟁률 낮은순` |
 | 필터 숫자 | facet counts 실시간 재계산 — 자기 그룹 선택만 빼고 현재 조건 반영(0건 칩 흐림) |
-| 신뢰 정보 | 푸터 `광고·제휴·문의: ye@yexna.kr`, `데이터 기준: … · N시간 M분 전 · 하루 4회 자동 갱신`(30초마다 갱신) |
+| 신뢰 정보 | 푸터 `광고·제휴·문의: ad@bletter.kr`, `데이터 기준: … · N시간 M분 전 · 하루 4회 자동 갱신`(30초마다 갱신) |
 | 모바일 | ≤640px 카드 **2열**, 필터 바 채널 줄 가로 스크롤＋도구 줄 1줄로 슬림화 |
 
 ### 2026-12-22 (8) v4 에스프레소 브라운 로고 · 파비콘 · PWA 아이콘 · OG 이미지
@@ -372,7 +372,7 @@ python3 scripts/validate_data.py data/campaigns.json
 
 | 항목 | 결과 |
 | --- | --- |
-| 설정 단일화 | `config.js`의 `contactEmail` 1곳만 바꾸면 모달·소개서·개인정보처리방침·이용약관의 문의 주소가 전부 교체(`contactSubject` + `window.BletterContact.apply()`). 현재 값은 실제 수신 중인 `ye@yexna.kr` 유지 — 추후 `ad@bletter.kr` 생성 후 1줄만 교체(bletter.kr MX 미설정) |
+| 설정 단일화 | `config.js`의 `contactEmail` 1곳만 바꾸면 모달·소개서·개인정보처리방침·이용약관의 문의 주소가 전부 교체(`contactSubject` + `window.BletterContact.apply()`). 현재 값은 `ad@bletter.kr` (2026-12-23 교체 — `xxyena@gmail.com` 포워딩 수신 확인) |
 | 소개·안내 모달 | 긴 설명 제거 → 화이트 카드(`440px`): `BLETTER` 워드마크 + 1줄 소개 + 검정 `이메일로 문의하기` + 아웃라인 `브레터 소개서 보기 →`(about.html) + 이메일 주소·복사 버튼 + 얇은 푸터(`개인정보처리방침 · 이용약관`) |
 | 브레터 소개서 (`about.html`) | 브랜더진 구조·연출만 차용(문구·이미지 복제 없음) → ① 굵은 Hero+검정 이메일 버튼 ② 넘버링 3단 메뉴 `01 캠페인 모아보기(Archive)`·`02 스폰서·상단 노출(Sponsor)`·`03 제휴·직접 협업(Direct)` ③ 실제 데이터 핵심 숫자 4칸(`8,423` 수집 캠페인 · `2,026` 원고료 확정 · `포포몬 4,406` · `스타일씨 1,199` (메인 국내 협업 기본 화면과 같은 기준), `campaigns.json` 실시간 집계, 실패 시 안전 기본값) + `23개 소스 자동 수집 · 하루 4회 자동 갱신` ④ FAQ 아코디언 4문항 ⑤ 차콜 Closing CTA(이메일 문의·복사) |
 | 정직성 | 가짜 제휴·고객사·단가 없음 — 모든 금액은 `문의 후 맞춤 제안`, 수치는 `campaigns.json` 실제 집계만 사용 |
@@ -396,6 +396,16 @@ python3 scripts/validate_data.py data/campaigns.json
 | 금지 문구·보존 | `체험단`·`11만`·`소개·안내`·`10P = 1원`·`1원 기준` **0건**, AdSense 메타/스크립트·`ads.txt`·`adsense.enabled:false`·`houseCard` 그대로 |
 | 캐시 | 전 페이지 `?v=20261223-auth2`, `sw.js` `bletter-v9`(precache에 `auth.js`·`lounge.js` 추가) |
 | E2E 검증 | 라이브 `bletter.kr/lounge.html`에서 실계정 가입 → 즉시 로그인·1,000P → 오늘의 레터 열기(+200P, 연속 1일) → 물물교환 글(-200P, 체크 전 비활성 확인) → 끌어올리기(-100P) → 협찬 동행 보상 400P 에스크로(-400P) → 마감(+400P 반환) → 자유 토크 글(-300P) → 다른 계정 글 신고(누적 1건) → 내 글 삭제 → 닉네임 변경 → 로그아웃. `window.__APP_ERRORS__` **0건**. 테스트 계정·게시글·원장은 검증 후 DB에서 전부 삭제 |
+
+### 2026-12-23 (11) 문의 이메일 `ad@bletter.kr` 전면 교체
+
+| 항목 | 결과 |
+| --- | --- |
+| 이메일 교체 | 구 `ye@…` 주소 → `ad@bletter.kr` — `config.js`(`contactEmail`) · `auth.js`(로그인 모달 푸터) · `lounge.html`(리워드샵 입점 문의) · `privacy.html` · `terms.html` · `README.md`. 도메인/URL 참조(`han.yexna.kr`·`yexnax`)는 그대로 |
+| 수신 | `ad@bletter.kr` → `xxyena@gmail.com` 포워딩 수신 확인 완료(2026-12-23) |
+| 문구 | `guide.html` 소개의 `협업·체험단` → `협업·콜라보` (금지 문구 0건 유지) |
+| 보존 | AdSense 메타·스크립트·`ads.txt`·`config.js`(`adsense.enabled:false`, `houseCard`, `supabase`) 그대로 |
+| 캐시 | 전 페이지 `?v=20261223-mail1`, `sw.js` `bletter-v13` |
 
 ---
 

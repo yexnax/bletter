@@ -11,10 +11,9 @@ window.SITE_CONFIG = {
   //   이 값 1곳만 바꾸면 가이드(guide.html) ·
   //   개인정보처리방침(privacy.html) · 이용약관(terms.html) 의 모든 문의 주소가
   //   한 번에 교체됩니다. (app.js의 applyConfig와 아래 BletterContact.apply가 반영)
-  //   ※ 도메인 메일(예: ad@bletter.kr)은 MX 레코드와 수신함을 먼저 만든 뒤에
-  //     바꿔 주세요. 받을 수 없는 주소를 라이브에 걸면 메일이 반송됩니다.
-  //   ※ 지금은 실제로 작동 중인 ye@yexna.kr 유지 (bletter.kr MX 미설정).
-  contactEmail: "ye@yexna.kr",
+  //   ※ bletter.kr 도메인 메일 — xxyena@gmail.com 포워딩 수신 확인 후 교체 (2026-12-23).
+  //     다른 주소로 바꿀 때도 MX·수신함을 먼저 확인한 뒤에 바꿔 주세요.
+  contactEmail: "ad@bletter.kr",
   contactSubject: "[브레터] 협업·제휴 문의",   // mailto 제목 (모달·소개서·법적 페이지 공통)
   dataUrl: "./data/campaigns.json",
 
