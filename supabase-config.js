@@ -1,9 +1,10 @@
 /* =========================================================
    브레터 실시간 기능 설정 (공개 전용) — 1:1 채팅 · 푸시 알림 · 라운지 사진
    - 이 파일에는 공개용 키만 넣습니다. (service_role / sb_secret_… 비밀키 금지)
-   - 지금은 전부 준비 중 상태입니다:
-       · enabled: false  → 채팅·알림 버튼은 "실시간 채팅 · 알림 오픈 준비 중이에요" 안내만 띄웁니다.
-       · images : false  → 교환·쉐어 사진은 미리보기·압축까지만 되고 저장소 업로드는 잠깁니다.
+   - 2026-12-23 실서버 ON (Supabase 프로젝트 jpszwbjqcrklxsxahniy — schema.sql 적용 완료):
+       · enabled: true   → 실시간 1:1 채팅 · 알림 버튼이 실제 채팅 드로어를 엽니다.
+       · images : true   → 교환·쉐어 사진 업로드(lounge-images 버킷)가 켜집니다.
+       · vapidPublicKey 는 아직 비어 있음 → Web Push 발송용 VAPID 공개키를 넣으면 푸시 구독까지 켜집니다.
    - 여는 순서:
        1) Supabase 프로젝트에서 supabase/schema.sql 을 SQL Editor로 1회 실행
           (profiles · lounge_posts · lounge_images · chat_rooms · chat_messages ·
@@ -16,12 +17,12 @@
    ========================================================= */
 window.BLETTER_SUPABASE = {
   // 실시간 1:1 채팅 · 푸시 알림 스위치
-  enabled: false,
-  url: "",
-  anonKey: "",
+  enabled: true,
+  url: "https://jpszwbjqcrklxsxahniy.supabase.co",
+  anonKey: "sb_publishable_KlAGP1AVgdeSbjRz1yze-g_z57UUX7T",
 
   // 라운지 사진 저장소(lounge-images 버킷 + lounge_images 테이블) 스위치
-  images: false,
+  images: true,
   bucket: "lounge-images",
 
   // 웹 푸시(Push API) VAPID 공개키 — 비어 있으면 푸시 구독은 꺼진 상태로 안내만 합니다.
