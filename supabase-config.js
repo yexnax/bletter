@@ -4,7 +4,8 @@
    - 2026-12-23 실서버 ON (Supabase 프로젝트 jpszwbjqcrklxsxahniy — schema.sql 적용 완료):
        · enabled: true   → 실시간 1:1 채팅 · 알림 버튼이 실제 채팅 드로어를 엽니다.
        · images : true   → 교환·쉐어 사진 업로드(lounge-images 버킷)가 켜집니다.
-       · vapidPublicKey 는 아직 비어 있음 → Web Push 발송용 VAPID 공개키를 넣으면 푸시 구독까지 켜집니다.
+       · vapidPublicKey  → Web Push 발송용 VAPID 공개키 (2026-12-23 ON — Edge Function send-push +
+                           chat_messages INSERT Database Webhook 과 한 쌍). 공개키만 넣습니다.
    - 여는 순서:
        1) Supabase 프로젝트에서 supabase/schema.sql 을 SQL Editor로 1회 실행
           (profiles · lounge_posts · lounge_images · chat_rooms · chat_messages ·
@@ -26,7 +27,7 @@ window.BLETTER_SUPABASE = {
   bucket: "lounge-images",
 
   // 웹 푸시(Push API) VAPID 공개키 — 비어 있으면 푸시 구독은 꺼진 상태로 안내만 합니다.
-  vapidPublicKey: "",
+  vapidPublicKey: "BBwtD6Io-NDiLXjeSCi3Zp25qSH_lJZoavo2WPweeLVCJ6_ZRfoDZJRiZiC8xOD3cwOyNsKQRZ9_uDIWexQ8BXg",
 
   // 클라이언트 이미지 압축 기본값 (canvas 리사이즈 최대 1280px JPEG)
   maxImages: 4,

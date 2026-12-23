@@ -1042,4 +1042,17 @@ grant execute on function public.apply_referral(text) to authenticated;
 grant execute on function public.bump_lounge_post(uuid) to authenticated;
 grant execute on function public.report_lounge_post(uuid, text) to authenticated;
 
+-- ---------------------------------------------------------------
+-- 14. Web Push — send-push Edge Function (chat_messages INSERT 웹훅)
+--     - Edge Function `send-push` 은 service_role 키로 profiles · chat_rooms ·
+--       push_subscriptions 를 읽고 만료 구독(404/410)을 지웁니다.
+--     - 대시보드 Integrations → Database Webhooks 에서 "chat_messages_send_push"
+--       (public.chat_messages · INSERT → Edge Function send-push) 를 한 번 만듭니다.
+--       ※ 인증 헤더는 대시보드가 자동으로 채우므로 소스에 비밀키를 적지 않습니다.
+-- ---------------------------------------------------------------
+grant usage on schema public to service_role;
+grant select on public.profiles to service_role;
+grant select on public.chat_rooms to service_role;
+grant select, delete on public.push_subscriptions to service_role;
+
 -- 끝.
