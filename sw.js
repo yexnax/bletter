@@ -7,7 +7,7 @@
    ========================================================= */
 "use strict";
 
-var VERSION = "bletter-v33";
+var VERSION = "bletter-v34";
 var SHELL_CACHE = VERSION + "-shell";
 var PAGE_CACHE = VERSION + "-pages";
 var DATA_CACHE = VERSION + "-data";

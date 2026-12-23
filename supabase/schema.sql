@@ -470,7 +470,7 @@ create policy "lounge_reports_select_own" on public.lounge_reports
 create table if not exists public.chat_rooms (
   id              uuid primary key default gen_random_uuid(),
   post_id         uuid references public.lounge_posts(id) on delete set null,
-  room_type       text not null default 'lounge' check (room_type in ('lounge','business','direct')),
+  room_type       text not null default 'lounge' check (room_type in ('lounge','business','direct','brand_proposal')),
   buyer_id        uuid not null references public.profiles(id) on delete cascade,
   seller_id       uuid not null references public.profiles(id) on delete cascade,
   contact_method  text not null default 'chat' check (contact_method in ('chat','instagram','openchat','email','other')),
@@ -1054,5 +1054,78 @@ grant usage on schema public to service_role;
 grant select on public.profiles to service_role;
 grant select on public.chat_rooms to service_role;
 grant select, delete on public.push_subscriptions to service_role;
+
+-- ---------------------------------------------------------------
+-- 15. 2026-12-24 additive — 1:1 채팅 탭 분리(라운지 | 협업 제안) + 브랜드 협업 제안 받기 프로필
+--     · chat_rooms.room_type CHECK 에 'brand_proposal' 추가 (기존 값 lounge/business/direct 유지)
+--     · creator_brand_profiles — 본인만 SELECT/INSERT/UPDATE (RLS) · anon 권한 전부 회수
+--     · 실명·전화번호·이메일 컬럼 없음 — 2단계 business.bletter.kr 공개용 뷰는 별도 설계
+--     · 전체 이력: supabase/migrations/2026-12-24_chat_tabs_and_creator_brand_profiles.sql
+-- ---------------------------------------------------------------
+alter table public.chat_rooms drop constraint if exists chat_rooms_room_type_check;
+alter table public.chat_rooms
+  add constraint chat_rooms_room_type_check
+  check (room_type in ('lounge', 'business', 'direct', 'brand_proposal'));
+
+create index if not exists chat_rooms_type_buyer_idx
+  on public.chat_rooms (room_type, buyer_id, last_message_at desc);
+create index if not exists chat_rooms_type_seller_idx
+  on public.chat_rooms (room_type, seller_id, last_message_at desc);
+
+create or replace function public.brand_portfolio_urls_valid(p_urls text[])
+returns boolean
+language sql
+immutable
+as $$
+  select coalesce(
+    bool_and(u is not null and u ~ '^https?://[^[:space:]]+$' and char_length(u) <= 300),
+    true
+  )
+  from unnest(coalesce(p_urls, '{}'::text[])) as u;
+$$;
+
+create table if not exists public.creator_brand_profiles (
+  user_id                 uuid primary key references auth.users(id) on delete cascade,
+  accept_brand_proposals  boolean not null default false,
+  categories              text[] not null default '{}'::text[],
+  regions                 text[] not null default '{}'::text[],
+  portfolio_urls          text[] not null default '{}'::text[],
+  rate_range              text not null default '',
+  created_at              timestamptz not null default now(),
+  updated_at              timestamptz not null default now(),
+  constraint creator_brand_profiles_categories_check
+    check (categories <@ array['beauty','fashion','food','lifestyle','tech','travel']::text[]),
+  constraint creator_brand_profiles_regions_check
+    check (regions <@ array['seoul','gyeonggi','incheon','nationwide','online']::text[]),
+  constraint creator_brand_profiles_portfolio_check
+    check (cardinality(portfolio_urls) <= 2 and public.brand_portfolio_urls_valid(portfolio_urls)),
+  constraint creator_brand_profiles_rate_check
+    check (rate_range in ('', 'negotiable', 'under_100k', '100k_300k', '300k_500k', 'over_500k'))
+);
+
+alter table public.creator_brand_profiles enable row level security;
+
+drop policy if exists "creator_brand_profiles_select_own" on public.creator_brand_profiles;
+create policy "creator_brand_profiles_select_own" on public.creator_brand_profiles
+  for select to authenticated using (user_id = auth.uid());
+
+drop policy if exists "creator_brand_profiles_insert_own" on public.creator_brand_profiles;
+create policy "creator_brand_profiles_insert_own" on public.creator_brand_profiles
+  for insert to authenticated with check (user_id = auth.uid());
+
+drop policy if exists "creator_brand_profiles_update_own" on public.creator_brand_profiles;
+create policy "creator_brand_profiles_update_own" on public.creator_brand_profiles
+  for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+revoke all on public.creator_brand_profiles from public;
+revoke all on public.creator_brand_profiles from anon;
+revoke all on public.creator_brand_profiles from authenticated;
+grant select, insert, update on public.creator_brand_profiles to authenticated;
+grant select on public.creator_brand_profiles to service_role;
+
+drop trigger if exists creator_brand_profiles_set_updated_at on public.creator_brand_profiles;
+create trigger creator_brand_profiles_set_updated_at
+  before update on public.creator_brand_profiles
+  for each row execute function public.set_updated_at();
 
 -- 끝.

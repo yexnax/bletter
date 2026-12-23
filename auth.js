@@ -102,6 +102,34 @@
   ];
   var NICK_COOLDOWN_DAYS = 90;
 
+  // 브랜드 협업 제안 받기 — creator_brand_profiles (본인만 조회·수정 · 실명·전화번호·이메일 컬럼 없음)
+  var BRAND_CATEGORIES = [
+    { key: "beauty", label: "뷰티" },
+    { key: "fashion", label: "패션" },
+    { key: "food", label: "푸드" },
+    { key: "lifestyle", label: "라이프" },
+    { key: "tech", label: "테크" },
+    { key: "travel", label: "여행" }
+  ];
+  var BRAND_REGIONS = [
+    { key: "seoul", label: "서울" },
+    { key: "gyeonggi", label: "경기" },
+    { key: "incheon", label: "인천" },
+    { key: "nationwide", label: "전국" },
+    { key: "online", label: "온라인" }
+  ];
+  var BRAND_RATES = [
+    { key: "", label: "선택 안 함" },
+    { key: "negotiable", label: "협의" },
+    { key: "under_100k", label: "10만 원 이하" },
+    { key: "100k_300k", label: "10~30만 원" },
+    { key: "300k_500k", label: "30~50만 원" },
+    { key: "over_500k", label: "50만 원 이상" }
+  ];
+  var BRAND_SAFE_TEXT = "실명·전화번호·이메일은 절대 공개되지 않으며, 제안을 수락했을 때만 1:1 대화방이 열려요.";
+  var BRAND_LOAD_FAIL_MSG = "브랜드 협업 제안 설정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
+  var BRAND_SAVE_FAIL_MSG = "브랜드 협업 제안 설정을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.";
+
   // 비밀번호 재설정 메일 요청 가드(클라이언트 보강) — 기기(localStorage) + 정규화 이메일 기준
   //   · 재발송 60초 쿨다운 (버튼에 남은 초 실시간 표시 · 쿨다운 중 비활성)
   //   · 같은 이메일로 1시간에 최대 3회
@@ -405,7 +433,7 @@
       else { b.hidden = true; b.textContent = "0"; }
     }
     var sub = btn.querySelector(".account-chat-text small");
-    if (sub) sub.textContent = n > 0 ? "새 메시지 " + n + "개를 확인해 보세요" : "라운지에서 온 새 메시지를 여기서 바로 확인해요";
+    if (sub) sub.textContent = n > 0 ? "새 메시지 " + n + "개를 확인해 보세요" : "라운지·협업 제안 메시지를 여기서 바로 확인해요";
     btn.setAttribute("aria-label", "1:1 채팅 열기" + (n > 0 ? " · 안 읽은 메시지 " + n + "개" : ""));
   }
 
@@ -836,6 +864,184 @@
   }
 
   /* ------------------------------------------------------ account modal */
+  // 브랜드 협업 제안 받기 섹션 — 토글(ON/OFF) + 선택 입력 항목 + 안심 문구(필수)
+  function brandProfileHTML() {
+    function chips(list, attr) {
+      return list.map(function (c) {
+        return '<label class="brand-chip"><input type="checkbox" ' + attr + ' value="' + esc(c.key) + '"><span>' + esc(c.label) + '</span></label>';
+      }).join("");
+    }
+    return (
+      '<div class="account-brand" id="accountBrand">' +
+        '<div class="account-brand-head">' +
+          '<div class="account-brand-heading">' +
+            '<h3 class="account-brand-title">브랜드 협업 제안 받기</h3>' +
+            "<p class=\"account-brand-desc\">켜 두면 브랜드가 보낸 협업 제안이 1:1 채팅의 '협업 제안' 탭에 따로 도착해요.</p>" +
+          '</div>' +
+          '<label class="account-brand-switch" for="accountBrandToggle">' +
+            '<input type="checkbox" id="accountBrandToggle" class="board-toggle-input" role="switch" aria-checked="false" aria-label="브랜드 협업 제안 받기">' +
+            '<span class="board-toggle-track" aria-hidden="true"><span class="board-toggle-thumb"></span></span>' +
+            '<span class="board-toggle-text" id="accountBrandToggleText">OFF</span>' +
+          '</label>' +
+        '</div>' +
+        '<p class="account-brand-safe" id="accountBrandSafe">' + esc(BRAND_SAFE_TEXT) + '</p>' +
+        '<div class="account-brand-fields" id="accountBrandFields" hidden>' +
+          '<div class="account-brand-group">' +
+            '<span class="account-brand-label">주력 카테고리 <small>복수 선택 가능</small></span>' +
+            '<div class="account-brand-chips" role="group" aria-label="주력 카테고리">' + chips(BRAND_CATEGORIES, "data-brand-category") + '</div>' +
+          '</div>' +
+          '<div class="account-brand-group">' +
+            '<span class="account-brand-label">활동 가능 지역 <small>복수 선택 가능</small></span>' +
+            '<div class="account-brand-chips" role="group" aria-label="활동 가능 지역">' + chips(BRAND_REGIONS, "data-brand-region") + '</div>' +
+          '</div>' +
+          '<div class="account-brand-group">' +
+            '<span class="account-brand-label">대표 포트폴리오 링크 <small>최대 2개 · 선택</small></span>' +
+            '<input type="url" id="accountBrandUrl1" class="account-brand-input" data-brand-url="0" maxlength="300" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://...">' +
+            '<input type="url" id="accountBrandUrl2" class="account-brand-input" data-brand-url="1" maxlength="300" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://...">' +
+          '</div>' +
+          '<label class="account-brand-group" for="accountBrandRate">' +
+            '<span class="account-brand-label">희망 원고료 구간 <small>선택</small></span>' +
+            '<select id="accountBrandRate" class="account-brand-select">' +
+              BRAND_RATES.map(function (r) { return '<option value="' + esc(r.key) + '">' + esc(r.label) + '</option>'; }).join("") +
+            '</select>' +
+          '</label>' +
+          '<div class="account-brand-foot">' +
+            '<p class="account-msg" id="accountBrandMsg" role="status" aria-live="polite"></p>' +
+            '<button type="button" class="account-mini-btn account-brand-save" id="accountBrandSave">저장</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function syncBrandFields(on) {
+    var fields = $("#accountBrandFields", overlay);
+    var txt = $("#accountBrandToggleText", overlay);
+    var tg = $("#accountBrandToggle", overlay);
+    if (fields) fields.hidden = !on;
+    if (txt) txt.textContent = on ? "ON" : "OFF";
+    if (tg) tg.setAttribute("aria-checked", on ? "true" : "false");
+  }
+
+  function brandSetMsg(text, ok) {
+    var msg = $("#accountBrandMsg", overlay);
+    if (!msg) return;
+    msg.textContent = text || "";
+    msg.className = "account-msg" + (text ? (ok ? " is-ok" : " is-error") : "");
+  }
+
+  function readBrandForm() {
+    var cats = $$("[data-brand-category]", overlay).filter(function (el) { return el.checked; }).map(function (el) { return el.value; });
+    var regs = $$("[data-brand-region]", overlay).filter(function (el) { return el.checked; }).map(function (el) { return el.value; });
+    var urls = $$("[data-brand-url]", overlay).map(function (el) { return (el.value || "").trim(); }).filter(function (v) { return !!v; });
+    var rate = $("#accountBrandRate", overlay);
+    var tg = $("#accountBrandToggle", overlay);
+    return {
+      accept_brand_proposals: !!(tg && tg.checked),
+      categories: cats,
+      regions: regs,
+      portfolio_urls: urls,
+      rate_range: rate ? (rate.value || "") : ""
+    };
+  }
+
+  function loadBrandProfile() {
+    if (!sb || !state.user) return;
+    sb.from("creator_brand_profiles")
+      .select("accept_brand_proposals,categories,regions,portfolio_urls,rate_range")
+      .eq("user_id", state.user.id)
+      .maybeSingle()
+      .then(function (res) {
+        if (modalKind !== "account") return;
+        if (res.error) {
+          if (String(res.error.code || "") !== "42P01") pushErr(res.error);
+          brandSetMsg(BRAND_LOAD_FAIL_MSG, false);
+          return;
+        }
+        var row = res.data || {};
+        var on = !!row.accept_brand_proposals;
+        var tg = $("#accountBrandToggle", overlay);
+        if (tg) tg.checked = on;
+        syncBrandFields(on);
+        var cats = Array.isArray(row.categories) ? row.categories : [];
+        $$("[data-brand-category]", overlay).forEach(function (el) { el.checked = cats.indexOf(el.value) !== -1; });
+        var regs = Array.isArray(row.regions) ? row.regions : [];
+        $$("[data-brand-region]", overlay).forEach(function (el) { el.checked = regs.indexOf(el.value) !== -1; });
+        var urls = Array.isArray(row.portfolio_urls) ? row.portfolio_urls : [];
+        $$("[data-brand-url]", overlay).forEach(function (el, i) { if (document.activeElement !== el) el.value = urls[i] || ""; });
+        var rate = $("#accountBrandRate", overlay);
+        if (rate) rate.value = row.rate_range || "";
+      })
+      .catch(function (e) { pushErr(e); });
+  }
+
+  // 토글은 누르는 즉시 저장 (ON/OFF)
+  function saveBrandToggle(on) {
+    if (!sb || !state.user) return;
+    var tg = $("#accountBrandToggle", overlay);
+    if (tg) tg.disabled = true;
+    brandSetMsg("저장 중…", true);
+    sb.from("creator_brand_profiles")
+      .upsert({ user_id: state.user.id, accept_brand_proposals: on }, { onConflict: "user_id" })
+      .then(function (res) {
+        if (tg) tg.disabled = false;
+        if (res && res.error) {
+          pushErr(res.error);
+          if (tg) tg.checked = !on;
+          syncBrandFields(!on);
+          brandSetMsg(BRAND_SAVE_FAIL_MSG, false);
+          return;
+        }
+        if (on) {
+          brandSetMsg("브랜드 협업 제안 받기를 켰어요.", true);
+          toast("브랜드 협업 제안 받기를 켰어요. 받은 제안은 1:1 채팅의 '협업 제안' 탭에 도착해요.");
+        } else {
+          brandSetMsg("브랜드 협업 제안 받기를 껐어요.", true);
+          toast("브랜드 협업 제안 받기를 껐어요.");
+        }
+      })
+      .catch(function (e) {
+        if (tg) tg.disabled = false;
+        pushErr(e);
+        if (tg) tg.checked = !on;
+        syncBrandFields(!on);
+        brandSetMsg(BRAND_SAVE_FAIL_MSG, false);
+      });
+  }
+
+  function saveBrand() {
+    if (!sb || !state.user) return;
+    var btn = $("#accountBrandSave", overlay);
+    var form = readBrandForm();
+    for (var i = 0; i < form.portfolio_urls.length; i++) {
+      var u = form.portfolio_urls[i];
+      if (!/^https?:\/\/[^\s]+$/i.test(u) || u.length > 300) {
+        brandSetMsg("포트폴리오 링크는 https://로 시작하는 주소를 입력해 주세요.", false);
+        return;
+      }
+    }
+    if (btn) btn.disabled = true;
+    brandSetMsg("저장 중…", true);
+    form.user_id = state.user.id;
+    sb.from("creator_brand_profiles")
+      .upsert(form, { onConflict: "user_id" })
+      .then(function (res) {
+        if (btn) btn.disabled = false;
+        if (res && res.error) {
+          pushErr(res.error);
+          brandSetMsg(BRAND_SAVE_FAIL_MSG, false);
+          return;
+        }
+        brandSetMsg("저장했어요.", true);
+        toast("브랜드 협업 제안 설정을 저장했어요.");
+      })
+      .catch(function (e) {
+        if (btn) btn.disabled = false;
+        pushErr(e);
+        brandSetMsg(BRAND_SAVE_FAIL_MSG, false);
+      });
+  }
+
   function accountModalHTML() {
     var p = state.profile || {};
     var nick = p.nickname || "크리에이터";
@@ -865,7 +1071,7 @@
             '<span class="account-chat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>' +
             '<span class="account-chat-text">' +
               '<strong>1:1 채팅</strong>' +
-              '<small>' + (unread > 0 ? "새 메시지 " + unread + "개를 확인해 보세요" : "라운지에서 온 새 메시지를 여기서 바로 확인해요") + '</small>' +
+              '<small>' + (unread > 0 ? "새 메시지 " + unread + "개를 확인해 보세요" : "라운지·협업 제안 메시지를 여기서 바로 확인해요") + '</small>' +
             '</span>' +
             '<span class="chat-badge account-chat-badge" id="accountChatBadge"' + (unread > 0 ? "" : " hidden") + '>' + (unread > 99 ? "99+" : String(unread || 0)) + '</span>' +
             '<span class="account-chat-arrow" aria-hidden="true">→</span>' +
@@ -913,6 +1119,7 @@
               '<button type="button" class="account-mini-btn account-social-save" id="accountSocialSave">저장</button>' +
             "</div>" +
           "</div>" +
+          brandProfileHTML() +
           (p.referral_code
             ? '<div class="account-ref"><span>내 초대 코드</span><strong id="accountRefCode">' + esc(p.referral_code) + "</strong>" +
               '<button type="button" class="account-mini-btn" id="accountRefCopy">복사</button></div>'
@@ -1019,6 +1226,7 @@
   function openAccountModal(opts) {
     if (!state.user) { openAuthModal("login"); return; }
     var recovery = !!(opts && opts.recovery);
+    var focusBrand = !!(opts && opts.brand);
     openModalShell("account");
     overlay.innerHTML = accountModalHTML();
     if (recovery) {
@@ -1045,6 +1253,7 @@
 
     loadLedger();
     loadSocial();
+    loadBrandProfile();
 
     // 마이페이지 안 [1:1 채팅] — 누르면 계정 모달을 닫고 바로 채팅 드로어를 엽니다.
     var chatBtn = $("#accountChatBtn");
@@ -1155,6 +1364,18 @@
     var socialSave = $("#accountSocialSave");
     if (socialSave) socialSave.addEventListener("click", saveSocial);
 
+    // 브랜드 협업 제안 받기 — 토글(즉시 저장) · 입력 항목 저장
+    var brandToggle = $("#accountBrandToggle");
+    if (brandToggle) {
+      brandToggle.addEventListener("change", function () {
+        var on = !!brandToggle.checked;
+        syncBrandFields(on);
+        saveBrandToggle(on);
+      });
+    }
+    var brandSave = $("#accountBrandSave");
+    if (brandSave) brandSave.addEventListener("click", saveBrand);
+
     var copyBtn = $("#accountRefCopy");
     if (copyBtn) {
       copyBtn.addEventListener("click", function () {
@@ -1178,6 +1399,17 @@
           });
         }).catch(function (e) { logout.disabled = false; pushErr(e); toast("로그아웃에 실패했어요. 다시 시도해 주세요."); });
       });
+    }
+
+    if (focusBrand) {
+      // 1:1 채팅 '협업 제안' 빈 상태에서 넘어오면 브랜드 협업 제안 받기 섹션으로 바로 이동
+      setTimeout(function () {
+        if (modalKind !== "account") return;
+        var sec = $("#accountBrand", overlay);
+        if (sec && sec.scrollIntoView) { try { sec.scrollIntoView({ block: "center" }); } catch (e) { /* noop */ } }
+        var btg = $("#accountBrandToggle", overlay);
+        if (btg && btg.focus) { try { btg.focus({ preventScroll: true }); } catch (e2) { btg.focus(); } }
+      }, 140);
     }
 
     if (recovery) {

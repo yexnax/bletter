@@ -168,6 +168,7 @@
   var drawerEl = null, backdropEl = null;
   var state = {
     view: "rooms",          // rooms | thread
+    tab: "lounge",          // rooms 탭: lounge(라운지) | brand_proposal(협업 제안)
     rooms: [],              // chat_rooms rows
     profiles: {},           // id -> profile
     posts: {},              // id -> {title, category}
@@ -437,28 +438,93 @@
     return { ready: false, text: "새 메시지가 오면 알림으로 알려 드려요. (사이트를 열어 둔 동안)", btn: "알림 켜기", showBtn: true };
   }
 
+  /* ------------------------------------------- 채팅 탭: 라운지 | 협업 제안 */
+  var ROOM_TABS = [
+    { key: "lounge", label: "라운지" },
+    { key: "brand_proposal", label: "협업 제안" }
+  ];
+  function roomBucket(r) {
+    return r && r.room_type === "brand_proposal" ? "brand_proposal" : "lounge";
+  }
+  function roomUnread(r) {
+    var uid = currentUser() && currentUser().id;
+    return Number(r.buyer_id === uid ? r.buyer_unread : r.seller_unread) || 0;
+  }
+  function roomsOfTab(tab) {
+    return state.rooms.filter(function (r) { return roomBucket(r) === tab; });
+  }
+  function unreadOfTab(tab) {
+    var total = 0;
+    roomsOfTab(tab).forEach(function (r) { total += roomUnread(r); });
+    return total;
+  }
+
   function renderRooms() {
     var body = $("#chatDrawerBody");
     if (!body) return;
     var notice = notifNotice();
+    var tab = state.tab === "brand_proposal" ? "brand_proposal" : "lounge";
+    state.tab = tab;
+    var list = roomsOfTab(tab);
+    var tabsHtml =
+      '<div class="chat-tabs" role="tablist" aria-label="1:1 채팅 분류">' +
+        ROOM_TABS.map(function (t) {
+          var on = t.key === tab;
+          var n = unreadOfTab(t.key);
+          return '<button type="button" class="chat-tab' + (on ? " is-active" : "") + '" role="tab" id="chatTab_' + t.key + '" data-chat-tab="' + t.key + '" aria-selected="' + (on ? "true" : "false") + '" aria-label="' + esc(t.label + (n > 0 ? " · 안 읽은 메시지 " + n + "개" : "")) + '">' +
+            '<span class="chat-tab-label">' + esc(t.label) + '</span>' +
+            '<span class="chat-tab-badge" data-chat-tab-badge="' + t.key + '"' + (n > 0 ? "" : " hidden") + ' aria-hidden="true">' + esc(n > 99 ? "99+" : String(n || 0)) + '</span>' +
+          '</button>';
+        }).join("") +
+      '</div>';
+    var listHtml;
+    if (state.loading) {
+      listHtml = '<p class="chat-empty">대화 목록을 불러오는 중…</p>';
+    } else if (list.length) {
+      listHtml = list.map(roomItemHTML).join("");
+    } else if (tab === "brand_proposal") {
+      listHtml =
+        '<div class="chat-empty-box chat-empty-brand"><span class="chat-empty-mark" aria-hidden="true">B</span>' +
+          '<strong>아직 받은 브랜드 협업 제안이 없어요</strong>' +
+          '<p>계정 설정에서 \'브랜드 협업 제안 받기\'를 켜 두면 제안이 여기로 따로 도착해요.</p>' +
+          '<button type="button" class="chat-mini-btn chat-brand-settings-btn" id="chatBrandSettingsBtn">계정 설정에서 켜기</button>' +
+        '</div>';
+    } else {
+      listHtml =
+        '<div class="chat-empty-box"><span class="chat-empty-mark" aria-hidden="true">B</span>' +
+          '<strong>아직 대화가 없어요</strong>' +
+          '<p>라운지 글 상세의 <b>1:1 채팅</b> 버튼을 누르면<br>작성자와 바로 대화를 시작할 수 있어요.</p></div>';
+    }
     body.innerHTML =
       '<div class="chat-view chat-view-rooms">' +
         '<div class="chat-notice' + (notice.ready ? " is-ready" : "") + '" id="chatPushNotice">' +
           '<span>' + esc(notice.text) + '</span>' +
           (notice.showBtn ? '<button type="button" class="chat-mini-btn" id="chatPushBtn">' + esc(notice.btn) + '</button>' : "") +
         '</div>' +
-        '<div class="chat-rooms" id="chatRoomList">' +
-          (state.loading
-            ? '<p class="chat-empty">대화 목록을 불러오는 중…</p>'
-            : (state.rooms.length
-                ? state.rooms.map(roomItemHTML).join("")
-                : '<div class="chat-empty-box"><span class="chat-empty-mark" aria-hidden="true">B</span>' +
-                    '<strong>아직 대화가 없어요</strong>' +
-                    '<p>라운지 글 상세의 <b>1:1 채팅</b> 버튼을 누르면<br>작성자와 바로 대화를 시작할 수 있어요.</p></div>')) +
+        tabsHtml +
+        '<div class="chat-rooms" id="chatRoomList" role="tabpanel" aria-labelledby="chatTab_' + tab + '">' +
+          listHtml +
         '</div>' +
       '</div>';
     var pushBtn = $("#chatPushBtn", body);
     if (pushBtn) pushBtn.addEventListener("click", function () { enablePush(); });
+    $$("[data-chat-tab]", body).forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var next = btn.getAttribute("data-chat-tab");
+        if (next === state.tab) return;
+        state.tab = next === "brand_proposal" ? "brand_proposal" : "lounge";
+        renderRooms();
+      });
+    });
+    var brandBtn = $("#chatBrandSettingsBtn", body);
+    if (brandBtn) {
+      brandBtn.addEventListener("click", function () {
+        var A = window.BletterAuth;
+        if (!A || typeof A.openAccountModal !== "function") { toast("계정 설정을 열지 못했어요. 잠시 후 다시 시도해 주세요."); return; }
+        close();
+        setTimeout(function () { A.openAccountModal({ brand: true }); }, 0);
+      });
+    }
     $$("[data-room-id]", body).forEach(function (btn) {
       btn.addEventListener("click", function () {
         var id = btn.getAttribute("data-room-id");
@@ -546,6 +612,7 @@
     var room = state.room;
     var prof = state.peer || otherProfileOf(room);
     var post = state.posts[room.post_id] || null;
+    var isBrand = roomBucket(room) === "brand_proposal";
     body.innerHTML =
       '<div class="chat-view chat-view-thread">' +
         '<div class="chat-thread-head">' +
@@ -553,7 +620,7 @@
           '<span class="chat-avatar" aria-hidden="true">' + esc(String(prof.nickname || "B").charAt(0)) + '</span>' +
           '<div class="chat-thread-who">' +
             '<strong>' + esc(prof.nickname || "크리에이터") + '</strong>' +
-            (post ? '<small>' + esc(post.title || "") + '</small>' : '<small>1:1 채팅</small>') +
+            (post ? '<small>' + esc(post.title || "") + '</small>' : '<small>' + (isBrand ? "브랜드 협업 제안" : "1:1 채팅") + '</small>') +
           '</div>' +
         '</div>' +
         '<div class="chat-messages" id="chatMessages" aria-live="polite"></div>' +
@@ -564,6 +631,7 @@
       '</div>';
     $("#chatBackBtn", body).addEventListener("click", function () {
       unsubscribeRoom();
+      state.tab = roomBucket(room);
       state.view = "rooms";
       state.room = null;
       renderRooms();
@@ -625,6 +693,7 @@
     if (!sb || !uid) return;
     openDrawerShell();
     state.view = "thread";
+    state.tab = roomBucket(room);
     state.room = room;
     state.messages = [];
     state.rendered = {};

@@ -464,6 +464,18 @@ python3 scripts/validate_data.py data/campaigns.json
 | 캐시 | 전 페이지 `?v=20261223-fee10p1`, `sw.js` `bletter-v18` |
 | ⚠ LIVE DB | `point_rules` 라이브 조회값이 아직 구값(`fee_post_together 0` · `swap 200` · `daily 300` · `talk 300`) — Supabase 로그인/토큰이 없어 SQL Editor 실행 불가. 예나가 `schema.sql` **`12-5` 블록**을 1회 실행하면 DB 트리거도 10P·0P 이상 자유로 바뀜 |
 
+### 2026-12-24 (1) 1:1 채팅 탭 분리(`라운지` | `협업 제안`) · 브랜드 협업 제안 받기 ON/OFF 프로필
+
+| 항목 | 결과 |
+| --- | --- |
+| 1:1 채팅 2탭 | 채팅 드로어 상단에 `라운지` | `협업 제안` 2개 탭(role=tab) + 탭별 안 읽은 메시지 빨간 점 배지(숫자). `chat_rooms.room_type`으로 목록·배지를 필터링(`brand_proposal` 외 값은 `라운지`로 표시) |
+| 협업 제안 빈 상태 | `아직 받은 브랜드 협업 제안이 없어요` + `계정 설정에서 '브랜드 협업 제안 받기'를 켜 두면 제안이 여기로 따로 도착해요.` + `계정 설정에서 켜기` 버튼(계정 모달의 해당 섹션으로 바로 이동) |
+| 계정 모달 프로필 | `브랜드 협업 제안 받기` 토글(ON/OFF · 누르는 즉시 저장) + ON일 때만 펼치는 선택 입력 — 주력 카테고리(뷰티/패션/푸드/라이프/테크/여행) · 활동 가능 지역(서울/경기/인천/전국/온라인) · 대표 포트폴리오 링크 최대 2개(`https://...`) · 희망 원고료 구간(협의/10만 원 이하/10~30만 원/30~50만 원/50만 원 이상) |
+| 안심 문구 | `실명·전화번호·이메일은 절대 공개되지 않으며, 제안을 수락했을 때만 1:1 대화방이 열려요.` 항상 표시 |
+| `supabase` | `chat_rooms.room_type` CHECK에 `brand_proposal` 추가(additive · 기존 값 유지) + `creator_brand_profiles`(RLS 본인만 SELECT/INSERT/UPDATE · anon 권한 전부 회수 · 실명·전화·이메일 컬럼 없음). `supabase/migrations/2026-12-24_chat_tabs_and_creator_brand_profiles.sql` · `schema.sql` 15번 섹션 |
+| i18n | 4개국어(KO·EN·中文·日本語) 사전에 새 탭·계정 섹션 문구 추가 |
+| 캐시 | 전 페이지 `?v=20261224-chattabs1`, `sw.js` `bletter-v34` |
+
 ---
 
 ## 10. 남은 일 / 다음 단계
