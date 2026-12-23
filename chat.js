@@ -549,9 +549,13 @@
     state.rendered = {};
     state.peer = otherProfileOf(room);
     var otherId = state.peer.id;
-    if (!state.peer.nickname && otherId) {
+    if (!state.profiles[otherId] && otherId) {
       sb.from("public_profiles").select("id,nickname,avatar_url").eq("id", otherId).maybeSingle().then(function (res) {
-        if (res && res.data) { state.peer = res.data; state.profiles[otherId] = res.data; }
+        if (res && res.data) {
+          state.peer = res.data;
+          state.profiles[otherId] = res.data;
+          if (state.room && state.room.id === room.id && state.view === "thread") renderThread();
+        }
       }).catch(function () {});
     }
     renderThread();
