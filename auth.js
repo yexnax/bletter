@@ -4,8 +4,10 @@
      (publishableKey 는 공개용 키 — 비밀키는 절대 여기 넣지 않습니다)
    - 상단 인증 칩: 비로그인 "로그인" / 로그인 "닉네임 · 1,000P"
    - 로그인·회원가입 모달 (이메일 직접 가입/로그인, Google·카카오는 oauth 설정 시에만 동작)
-   - 계정 모달: 닉네임 변경(중복 불가 · 90일 1회, 서버 RPC update_nickname) · 보유 포인트 · 연속 출석 ·
-     포인트 내역(point_ledger) · 내 소셜 채널 7종(비공개 creator_social_profiles) · 로그아웃
+   - 계정 모달: 로그인 이메일 표시 · 비밀번호 변경 · 닉네임 변경(중복 불가 · 90일 1회, 서버 RPC update_nickname) ·
+     보유 포인트 · 연속 출석 · 포인트 내역(point_ledger) · 내 소셜 채널 7종(비공개 creator_social_profiles) · 로그아웃
+   - 비밀번호 찾기: 로그인 모달에서 재설정 메일 발송(resetPasswordForEmail)
+   - 비밀번호 재설정 링크(PASSWORD_RECOVERY)로 접속하면 계정 모달의 새 비밀번호 설정으로 자동 이동
    - 휴대폰 미리보기·토스트 헬퍼 제공 (window.BletterAuth)
    ========================================================= */
 (function () {
@@ -49,6 +51,25 @@
   };
 
   var PENDING_REF_KEY = "bletter_pending_ref";
+
+  // 재설정 링크(PASSWORD_RECOVERY)와 만료 링크 오류 해시는 supabase-js가 주소를 정리하기 전에 미리 읽어 둡니다.
+  var initialRecoveryUrl = false;
+  var initialAuthError = null;
+  (function readAuthUrl() {
+    try {
+      var h = location.hash || "";
+      var s = location.search || "";
+      initialRecoveryUrl = /(?:^|[#&?])type=recovery(?:&|$)/.test(h) || /(?:^|[?&])type=recovery(?:&|$)/.test(s);
+      if (h.indexOf("error_code=") !== -1 || h.indexOf("error_description=") !== -1) {
+        var m = /(?:^|[#&])error_code=([^&]+)/.exec(h);
+        var d = /(?:^|[#&])error_description=([^&]+)/.exec(h);
+        initialAuthError = {
+          code: m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : "",
+          description: d ? decodeURIComponent(d[1].replace(/\+/g, " ")) : ""
+        };
+      }
+    } catch (e) { /* noop */ }
+  })();
 
   var REASON_LABELS = {
     signup_bonus: "가입 웰컴 포인트",
@@ -126,14 +147,17 @@
     var code = String((err && err.code) || "");
     var low = m.toLowerCase();
     if (low.indexOf("invalid login credentials") !== -1) return "이메일 또는 비밀번호가 맞지 않아요.";
-    if (low.indexOf("email not confirmed") !== -1) return "아직 이메일 인증이 안 됐어요. 가입 확인 메일의 인증 링크를 먼저 눌러 주세요.";
+    if (code === "email_not_confirmed" || low.indexOf("email not confirmed") !== -1) return "아직 이메일 인증이 안 됐어요. 가입 확인 메일의 인증 링크를 먼저 눌러 주세요.";
     if (low.indexOf("user already registered") !== -1 || low.indexOf("already been registered") !== -1) return "이미 가입된 이메일이에요. 로그인 탭에서 로그인해 주세요.";
     if (low.indexOf("password should be at least") !== -1 || low.indexOf("weak_password") !== -1 || code === "weak_password") return "비밀번호는 6자 이상이어야 해요.";
+    if (code === "same_password" || low.indexOf("should be different from the old password") !== -1) return "지금 쓰고 있는 비밀번호와 다른 비밀번호로 바꿔 주세요.";
+    if (code === "reauthentication_needed" || low.indexOf("reauthenticate") !== -1 || low.indexOf("requires reauthentication") !== -1) return "보안을 위해 로그아웃 후 다시 로그인해서 비밀번호를 변경해 주세요.";
+    if (code === "otp_expired" || low.indexOf("link is invalid or has expired") !== -1) return "링크가 만료됐거나 올바르지 않아요. 처음부터 다시 요청해 주세요.";
     if (low.indexOf("unable to validate email") !== -1 || low.indexOf("invalid email") !== -1 || code === "email_address_invalid") return "이메일 주소를 다시 확인해 주세요.";
-    if (low.indexOf("only request this after") !== -1 || low.indexOf("rate limit") !== -1 || low.indexOf("too many") !== -1 || code === "over_email_send_rate_limit") return "요청이 너무 잦아요. 잠시 후 다시 시도해 주세요.";
+    if (low.indexOf("only request this after") !== -1 || low.indexOf("rate limit") !== -1 || low.indexOf("too many") !== -1 || low.indexOf("security purposes") !== -1 || code === "over_email_send_rate_limit" || code === "over_request_rate_limit") return "요청이 너무 잦아요. 잠시 후 다시 시도해 주세요.";
     if (low.indexOf("signups not allowed") !== -1 || low.indexOf("signup is disabled") !== -1) return "지금은 새 가입을 받고 있지 않아요. 잠시 후 다시 시도해 주세요.";
     if (low.indexOf("failed to fetch") !== -1 || low.indexOf("networkerror") !== -1) return "인터넷 연결을 확인하고 다시 시도해 주세요.";
-    if (low.indexOf("not_authenticated") !== -1) return "로그인이 필요해요.";
+    if (low.indexOf("not_authenticated") !== -1 || code === "session_not_found" || low.indexOf("auth session missing") !== -1) return "로그인이 필요해요. 다시 로그인해 주세요.";
     if (low.indexOf("insufficient_points") !== -1) return "포인트가 부족해요.";
     return m || "잠시 후 다시 시도해 주세요.";
   }
@@ -344,6 +368,7 @@
     if (!overlay || overlay.hidden) return;
     overlay.hidden = true;
     overlay.innerHTML = "";
+    if (modalKind === "account") recoveryFlow.active = false;
     modalKind = null;
     document.body.classList.remove("modal-open");
     if (lastFocus && lastFocus.focus) {
@@ -390,6 +415,7 @@
             '<label class="auth-field"><span>비밀번호</span><input type="password" name="password" autocomplete="current-password" placeholder="비밀번호" required></label>' +
             '<p class="auth-msg" id="authLoginMsg" role="alert" hidden></p>' +
             '<button type="submit" class="auth-submit">로그인</button>' +
+            '<button type="button" class="auth-forgot" id="authForgotBtn">비밀번호를 잊으셨나요?</button>' +
           "</form>" +
 
           '<form class="auth-form" id="authSignupForm" novalidate' + (mode === "signup" ? "" : " hidden") + ">" +
@@ -400,6 +426,13 @@
             '<p class="auth-msg" id="authSignupMsg" role="alert" hidden></p>' +
             '<button type="submit" class="auth-submit">회원가입</button>' +
             '<p class="auth-terms">가입하면 <a href="./terms.html" target="_blank" rel="noopener">이용약관</a>과 <a href="./privacy.html" target="_blank" rel="noopener">개인정보처리방침</a>에 동의하는 것으로 봅니다.</p>' +
+          "</form>" +
+
+          '<form class="auth-form" id="authResetForm" novalidate hidden>' +
+            '<label class="auth-field"><span>이메일</span><input type="email" name="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required></label>' +
+            '<p class="auth-msg" id="authResetMsg" role="alert" hidden></p>' +
+            '<button type="submit" class="auth-submit">재설정 메일 보내기</button>' +
+            '<button type="button" class="auth-reset-back" id="authResetBack">로그인으로 돌아가기</button>' +
           "</form>" +
 
           '<div class="auth-done" id="authDone" hidden>' +
@@ -428,9 +461,17 @@
     var done = $("#authDone", root);
     var login = $("#authLoginForm", root);
     var signup = $("#authSignupForm", root);
+    var reset = $("#authResetForm", root);
     if (done) done.hidden = true;
+    if (reset) reset.hidden = true;
     if (login) login.hidden = isSignup;
     if (signup) signup.hidden = !isSignup;
+    var social = $(".auth-social", root);
+    var divider = $(".auth-divider", root);
+    var tabs = $(".auth-tabs", root);
+    if (social) social.hidden = false;
+    if (divider) divider.hidden = false;
+    if (tabs) tabs.hidden = false;
     var lead = $("#authLead", root);
     if (lead) {
       lead.hidden = false;
@@ -442,11 +483,46 @@
     if (title) title.textContent = isSignup ? "브레터 시작하기" : "다시 만나서 반가워요";
   }
 
-  function showAuthMsg(id, msg) {
+  // 로그인 모달 안 "비밀번호 찾기" 전환 — 이메일 입력·재설정 메일 발송만 남긴 컴팩트 화면
+  function showResetView(prefillEmail) {
+    var root = overlay;
+    if (!root) return;
+    var social = $(".auth-social", root);
+    var notice = $("#authOauthNotice", root);
+    var divider = $(".auth-divider", root);
+    var tabs = $(".auth-tabs", root);
+    var login = $("#authLoginForm", root);
+    var signup = $("#authSignupForm", root);
+    var done = $("#authDone", root);
+    var reset = $("#authResetForm", root);
+    if (social) social.hidden = true;
+    if (notice) { notice.hidden = true; notice.textContent = ""; }
+    if (divider) divider.hidden = true;
+    if (tabs) tabs.hidden = true;
+    if (login) login.hidden = true;
+    if (signup) signup.hidden = true;
+    if (done) done.hidden = true;
+    if (reset) reset.hidden = false;
+    var lead = $("#authLead", root);
+    if (lead) {
+      lead.hidden = false;
+      lead.textContent = "가입한 이메일을 입력하면 비밀번호를 새로 설정할 수 있는 링크를 보내 드려요.";
+    }
+    var title = $("#authModalTitle", root);
+    if (title) title.textContent = "비밀번호 찾기";
+    showAuthMsg("authResetMsg", "");
+    if (reset && reset.email) {
+      if (prefillEmail) reset.email.value = prefillEmail;
+      try { reset.email.focus(); } catch (e) { /* noop */ }
+    }
+  }
+
+  function showAuthMsg(id, msg, ok) {
     var el = $("#" + id);
     if (!el) return;
-    if (!msg) { el.hidden = true; el.textContent = ""; return; }
+    if (!msg) { el.hidden = true; el.textContent = ""; el.className = "auth-msg"; return; }
     el.hidden = false;
+    el.className = "auth-msg" + (ok ? " is-ok" : "");
     el.textContent = msg;
   }
 
@@ -600,6 +676,45 @@
       });
     }
 
+    // 비밀번호 찾기 — 로그인 모달을 컴팩트 재설정 화면으로 전환
+    var forgotBtn = $("#authForgotBtn", overlay);
+    if (forgotBtn) {
+      forgotBtn.addEventListener("click", function () {
+        var typed = loginForm && loginForm.email ? (loginForm.email.value || "").trim() : "";
+        showResetView(typed && typed.indexOf("@") !== -1 ? typed : "");
+      });
+    }
+    var resetBack = $("#authResetBack", overlay);
+    if (resetBack) {
+      resetBack.addEventListener("click", function () {
+        setAuthTab("login");
+        var lf = $("#authLoginForm", overlay);
+        if (lf && lf.email) { try { lf.email.focus(); } catch (e) { /* noop */ } }
+      });
+    }
+    var resetForm = $("#authResetForm", overlay);
+    if (resetForm) {
+      resetForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        showAuthMsg("authResetMsg", "");
+        var email = (resetForm.email.value || "").trim();
+        if (!email || email.indexOf("@") === -1) return showAuthMsg("authResetMsg", "이메일 주소를 입력해 주세요.");
+        var btn = resetForm.querySelector('button[type="submit"]');
+        setBusy(btn, true, "보내는 중…");
+        sb.auth.resetPasswordForEmail(email, {
+          redirectTo: window.location.origin + window.location.pathname
+        }).then(function (res) {
+          setBusy(btn, false);
+          if (res && res.error) return showAuthMsg("authResetMsg", translateError(res.error));
+          // 가입 여부를 노출하지 않는 동일한 안내 문구
+          showAuthMsg("authResetMsg", "입력하신 이메일로 비밀번호 재설정 링크를 보냈어요. 메일함(스팸함 포함)을 확인해 주세요.", true);
+        }).catch(function (err) {
+          setBusy(btn, false);
+          showAuthMsg("authResetMsg", translateError(err));
+        });
+      });
+    }
+
     var modal = $(".modal", overlay);
     if (modal && modal.focus) modal.focus();
   }
@@ -620,8 +735,11 @@
             '<span class="account-avatar" aria-hidden="true">' + esc(initial) + "</span>" +
             '<div class="account-head-text">' +
               '<h2 class="account-name" id="accountModalTitle">' + esc(nick) + "</h2>" +
-              '<p class="account-email">' + esc(email) + "</p>" +
             "</div>" +
+          "</div>" +
+          '<div class="account-email-row" id="accountEmailRow">' +
+            '<span>로그인 이메일</span>' +
+            '<strong id="accountEmail">' + esc(email || "등록된 이메일 없음") + "</strong>" +
           "</div>" +
           '<div class="account-stats">' +
             '<div class="account-stat"><span>브레터 포인트</span><strong id="accountPoints">' + esc(fmtPoints(p.points || 0)) + "</strong></div>" +
@@ -637,6 +755,21 @@
             '<span class="account-chat-arrow" aria-hidden="true">→</span>' +
           '</button>' +
           '<button type="button" class="account-checkin" id="accountCheckinBtn">오늘의 레터 열기 <span aria-hidden="true">→</span></button>' +
+          '<div class="account-recovery-banner" id="accountRecoveryBanner" role="status" aria-live="polite" hidden>재설정 링크로 접속했어요. 아래에서 새 비밀번호를 입력해 주세요.</div>' +
+          '<div class="account-pw" id="accountPassword">' +
+            '<h3 class="account-pw-title" id="accountPwTitle">비밀번호 변경</h3>' +
+            '<p class="account-pw-desc">새 비밀번호를 입력하면 다음 로그인부터 새 비밀번호를 사용해요.</p>' +
+            '<form class="account-pw-form" id="accountPasswordForm" novalidate>' +
+              '<label class="account-pw-field"><span>새 비밀번호 <small>6자 이상</small></span>' +
+                '<input type="password" id="accountNewPassword" name="new_password" minlength="6" autocomplete="new-password" placeholder="새 비밀번호">' +
+              "</label>" +
+              '<label class="account-pw-field"><span>새 비밀번호 확인</span>' +
+                '<input type="password" id="accountNewPasswordConfirm" name="confirm_password" minlength="6" autocomplete="new-password" placeholder="같은 비밀번호 한 번 더">' +
+              "</label>" +
+              '<p class="account-msg" id="accountPasswordMsg" role="status" aria-live="polite"></p>' +
+              '<button type="submit" class="account-pw-submit" id="accountPasswordSave">비밀번호 변경</button>' +
+            "</form>" +
+          "</div>" +
           '<div class="account-nick">' +
             '<label class="account-nick-label" for="accountNickInput">닉네임 변경</label>' +
             '<div class="account-nick-row">' +
@@ -767,10 +900,17 @@
       });
   }
 
-  function openAccountModal() {
+  function openAccountModal(opts) {
     if (!state.user) { openAuthModal("login"); return; }
+    var recovery = !!(opts && opts.recovery);
     openModalShell("account");
     overlay.innerHTML = accountModalHTML();
+    if (recovery) {
+      var rb = $("#accountRecoveryBanner", overlay);
+      if (rb) rb.hidden = false;
+      var pwt = $("#accountPwTitle", overlay);
+      if (pwt) pwt.textContent = "새 비밀번호 설정";
+    }
 
     loadProfile().then(function (p) {
       if (modalKind !== "account") return;
@@ -817,6 +957,45 @@
         } else {
           location.href = "./lounge.html#today";
         }
+      });
+    }
+
+    // 비밀번호 변경 — 새 비밀번호·확인 일치·6자 이상 검증 후 updateUser
+    var pwForm = $("#accountPasswordForm", overlay);
+    if (pwForm) {
+      pwForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var msg = $("#accountPasswordMsg", overlay);
+        function showPwMsg(text, ok) {
+          if (!msg) return;
+          msg.textContent = text;
+          msg.className = "account-msg " + (ok ? "is-ok" : "is-error");
+        }
+        var np = $("#accountNewPassword", overlay);
+        var cf = $("#accountNewPasswordConfirm", overlay);
+        var v1 = (np && np.value) || "";
+        var v2 = (cf && cf.value) || "";
+        if (v1.length < 6) { showPwMsg("비밀번호는 6자 이상이어야 해요.", false); if (np && np.focus) np.focus(); return; }
+        if (v1 !== v2) { showPwMsg("새 비밀번호가 서로 달라요. 다시 확인해 주세요.", false); if (cf && cf.focus) cf.focus(); return; }
+        var btn = pwForm.querySelector('button[type="submit"]');
+        showPwMsg("", false);
+        setBusy(btn, true, "변경 중…");
+        sb.auth.updateUser({ password: v1 }).then(function (res) {
+          setBusy(btn, false);
+          if (res && res.error) { showPwMsg(translateError(res.error), false); return; }
+          if (np) np.value = "";
+          if (cf) cf.value = "";
+          showPwMsg("비밀번호를 변경했어요.", true);
+          var banner = $("#accountRecoveryBanner", overlay);
+          if (banner) banner.hidden = true;
+          var title = $("#accountPwTitle", overlay);
+          if (title) title.textContent = "비밀번호 변경";
+          recoveryFlow.active = false;
+          toast("비밀번호를 변경했어요. 다음 로그인부터 새 비밀번호를 사용해 주세요.");
+        }).catch(function (err) {
+          setBusy(btn, false);
+          showPwMsg(translateError(err), false);
+        });
       });
     }
 
@@ -885,8 +1064,36 @@
       });
     }
 
-    var modal = $(".modal", overlay);
-    if (modal && modal.focus) modal.focus();
+    if (recovery) {
+      // 재설정 링크로 들어오면 새 비밀번호 입력칸으로 바로 이동·포커스
+      setTimeout(function () {
+        if (modalKind !== "account") return;
+        var sec = $("#accountPassword", overlay);
+        if (sec && sec.scrollIntoView) {
+          try { sec.scrollIntoView({ block: "center" }); } catch (e) { /* noop */ }
+        }
+        var np = $("#accountNewPassword", overlay);
+        if (np && np.focus) { try { np.focus({ preventScroll: true }); } catch (e2) { np.focus(); } }
+      }, 80);
+    } else {
+      var modal = $(".modal", overlay);
+      if (modal && modal.focus) modal.focus();
+    }
+  }
+
+  /* --------------------------------------------- password recovery flow */
+  var recoveryFlow = { active: false, timer: null };
+
+  function handlePasswordRecovery(session) {
+    if (!sb) return;
+    if (recoveryFlow.timer) { clearTimeout(recoveryFlow.timer); recoveryFlow.timer = null; }
+    if (recoveryFlow.active) return;
+    recoveryFlow.active = true;
+    var p = session && session.user ? applySession(session) : Promise.resolve(null);
+    Promise.resolve(p).then(function () {
+      emit();
+      openAccountModal({ recovery: true });
+    });
   }
 
   /* --------------------------------------------------- after-auth hook */
@@ -947,11 +1154,22 @@
     }).then(function () {
       state.ready = true;
       emit();
+      if (initialAuthError) {
+        toast(translateError({ code: initialAuthError.code, message: initialAuthError.description }), 5200);
+        try {
+          if (window.history && history.replaceState) history.replaceState(null, "", location.pathname + location.search);
+        } catch (e) { /* noop */ }
+      }
       try {
         sb.auth.onAuthStateChange(function (event, session) {
           // 콜백 안에서 다른 supabase 호출을 바로 하지 않도록 다음 틱으로 미룸
           setTimeout(function () {
+            if (event === "PASSWORD_RECOVERY") {
+              handlePasswordRecovery(session);
+              return;
+            }
             if (event === "SIGNED_OUT") {
+              recoveryFlow.active = false;
               applySession(null).then(emit);
             } else if (session && session.user) {
               var changed = !state.user || state.user.id !== session.user.id || event === "TOKEN_REFRESHED";
@@ -966,6 +1184,13 @@
           }, 0);
         });
       } catch (e) { pushErr(e); }
+      // PASSWORD_RECOVERY 이벤트를 구독 전에 놓쳤을 때를 대비해 URL 해시(type=recovery)로 한 번 더 확인
+      if (initialRecoveryUrl && state.user) {
+        recoveryFlow.timer = setTimeout(function () {
+          recoveryFlow.timer = null;
+          if (!recoveryFlow.active) handlePasswordRecovery(state.session);
+        }, 700);
+      }
     });
   }
 

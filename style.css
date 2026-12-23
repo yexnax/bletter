@@ -1558,6 +1558,20 @@ body.modal-open { overflow: hidden; }
 }
 .auth-submit:hover { background: #27272A; }
 .auth-submit:disabled { opacity: .5; cursor: not-allowed; }
+.auth-forgot {
+  justify-self: center; padding: 2px 6px; border: 0; background: transparent;
+  font-family: inherit; font-size: 12px; font-weight: 700; color: var(--muted);
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+  transition: color .14s;
+}
+.auth-forgot:hover { color: var(--ink); }
+.auth-reset-back {
+  justify-self: center; padding: 2px 6px; border: 0; background: transparent;
+  font-family: inherit; font-size: 12px; font-weight: 600; color: var(--muted);
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+  transition: color .14s;
+}
+.auth-reset-back:hover { color: var(--ink); }
 .auth-terms { font-size: 11px; line-height: 1.6; color: var(--muted-2); font-weight: 500; }
 .auth-terms a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
 .auth-terms a:hover { color: var(--ink); }
@@ -1585,7 +1599,16 @@ body.modal-open { overflow: hidden; }
 }
 .account-head-text { min-width: 0; }
 .account-name { font-size: 19px; font-weight: 800; letter-spacing: -.03em; color: var(--ink); line-height: 1.3; overflow-wrap: anywhere; }
-.account-email { font-family: var(--font-en); margin-top: 2px; font-size: 11.5px; font-weight: 600; color: var(--muted); word-break: break-all; }
+.account-email-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-top: 12px; padding: 9px 12px; border-radius: 10px;
+  background: var(--bg-soft); border: 1px solid var(--line);
+}
+.account-email-row span { flex: none; font-size: 11px; font-weight: 700; color: var(--muted); }
+.account-email-row strong {
+  min-width: 0; font-family: var(--font-en); font-size: 12.5px; font-weight: 600;
+  color: var(--ink); word-break: break-all; text-align: right;
+}
 .account-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
 .account-stat {
   display: grid; gap: 3px; padding: 12px 14px; border-radius: 11px;
@@ -1629,6 +1652,34 @@ body.modal-open { overflow: hidden; }
 .account-ref strong { font-family: var(--font-en); font-size: 13px; font-weight: 700; letter-spacing: .06em; color: var(--ink); }
 .account-ref .account-mini-btn { height: 28px; padding: 0 9px; font-size: 11px; margin-left: auto; }
 .account-nick-hint { margin-top: 6px; font-size: 11px; font-weight: 600; color: var(--muted); line-height: 1.45; }
+/* 비밀번호 변경 · 재설정 링크 안내 */
+.account-recovery-banner {
+  margin-top: 12px; padding: 10px 12px; border-radius: 10px;
+  background: var(--butter-100); border: 1px solid var(--butter-300);
+  font-size: 12px; font-weight: 700; color: var(--ink-2); line-height: 1.5;
+}
+.account-pw { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-soft); }
+.account-pw-title { margin: 0; font-size: 12.5px; font-weight: 800; letter-spacing: -.01em; color: var(--ink); }
+.account-pw-desc { margin: 4px 0 0; font-size: 11px; font-weight: 600; color: var(--muted); line-height: 1.45; }
+.account-pw-form { display: grid; gap: 8px; margin-top: 10px; }
+.account-pw-field { display: grid; gap: 4px; min-width: 0; }
+.account-pw-field span { font-size: 11px; font-weight: 700; color: var(--ink-2); }
+.account-pw-field span small { margin-left: 4px; font-size: 10.5px; font-weight: 600; color: var(--muted-2); }
+.account-pw-field input {
+  width: 100%; min-width: 0; height: 38px; padding: 8px 11px; border: 1px solid var(--line-strong); border-radius: 9px;
+  background: #fff; font-family: inherit; font-size: 13px; font-weight: 600; color: var(--ink);
+}
+.account-pw-field input::placeholder { font-weight: 500; color: var(--muted-2); }
+.account-pw-field input:focus { outline: 0; border-color: var(--ink); }
+.account-pw-form .account-msg { margin-top: 0; }
+.account-pw-submit {
+  display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 40px; margin-top: 2px;
+  border: 0; border-radius: 9px; background: var(--ink); color: #fff;
+  font-family: inherit; font-size: 12.5px; font-weight: 700; letter-spacing: -.01em;
+  transition: background .14s, opacity .14s;
+}
+.account-pw-submit:hover { background: #27272A; }
+.account-pw-submit:disabled { opacity: .5; cursor: not-allowed; }
 /* 내 소셜 채널 (비공개 · 브랜드 제안용) — 버터옐로 포인트만 살짝 */
 .account-social { margin-top: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-soft); }
 .account-social-head { display: grid; gap: 4px; }
