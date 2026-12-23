@@ -122,3 +122,50 @@ window.BletterContact = (function () {
   }
   return { mailto: mailto, apply: apply };
 })();
+
+/* ✈️ 해외 캠페인 판별 헬퍼 — app.js(✈️ 해외 필터) · guide.html(실시간 숫자) 공용
+ *  1) 서울·경기 등 국내 지역이 붙은 오프라인 매장 캠페인은 해외가 아님
+ *  2) '해외' 문구 · 여행 eSIM/USIM · 구매대행(해외 쇼핑)은 해외
+ *  3) 해외 도시·국가명은 '단어' 단위로만 매칭 → 하와이조개·홍콩다방·아로마·일본어 같은 오탐 차단
+ *     + 여행 문맥(투어·입장권·호텔·숙박·현지 등) 또는 숙박·여행 카테고리일 때만 해외
+ *  4) 음식·제품·어학 캠페인은 제외어로 걸러 냄 (일본식 돈까스·태국 음식점·호주 프로폴리스 등)
+ *  ※ data/campaigns.json 실제 행으로 검수한 규칙 — 고칠 때는 매칭 행을 다시 출력해 확인할 것. */
+window.BletterOverseas = (function () {
+  var PROVINCES = ["서울", "경기", "인천", "부산", "대구", "대전", "광주", "울산", "세종", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주"];
+  var DEST = [
+    "도쿄", "오사카", "후쿠오카", "교토", "삿포로", "오키나와", "나고야",
+    "다낭", "하노이", "호치민", "나트랑", "푸꾸옥", "방콕", "치앙마이", "푸켓", "파타야",
+    "발리", "자카르타", "싱가포르", "쿠알라룸푸르", "코타키나발루", "세부", "보라카이", "마닐라",
+    "타이베이", "가오슝", "홍콩", "마카오", "상하이", "베이징", "칭다오", "괌", "사이판", "하와이",
+    "파리", "런던", "로마", "바르셀로나", "프라하", "뉴욕", "라스베가스", "시드니", "멜버른",
+    "일본", "베트남", "태국", "인도네시아", "말레이시아", "필리핀", "대만", "중국", "유럽",
+    "이탈리아", "스페인", "스위스", "독일", "체코", "미국", "캐나다", "호주", "뉴질랜드"
+  ];
+  // 앞뒤가 한글이 아닌 '단어'일 때만 (하와이조개·홍콩다방·아로마·일본어·기대만족 같은 부분 일치 차단)
+  var DEST_RE = new RegExp("(^|[^가-힣])(?:" + DEST.join("|") + ")(?![가-힣])");
+  var LA_RE = /(^|[^A-Za-z])LA(?![A-Za-z])/; // LA갈비·LALA 같은 영문 부분 일치 차단
+  var TRAVEL_RE = /(여행|투어|패키지|입장권|항공권|항공|호텔|숙소|리조트|숙박|현지|예약|유람선|크루즈|관광|명소|랜드마크|자유여행)/;
+  var EXCLUDE_RE = /(일본어|중국어|스페인어|영어|회화|면접|hsk|인강|수강권|어학|학습|공부|필사|100일|180일|영양제|보조제|프로폴리스|기버터|마누카|리포좀|글루타치온|유산균|비타민|도서|교재|제품|구매평|페이백|맛집|식당|레스토랑|카페|디저트|베이글|버거|피자|치킨|고기|국수|라멘|우동|초밥|스시|돈까스|덮밥|돈부리|오마카세|분식|빵|제과|파스타|뷔페|훠궈|마라|딤섬|베이징덕|주점|포차|호프|술집|바비큐|바베큐|아로마|마사지|테라피|스파|왁싱|헤어|미용|사진관|파티룸)/;
+
+  function textOf(c) {
+    return [c.title || "", c.titleOriginal || "", c.offer || "", c.district || ""].join(" ");
+  }
+  function isOverseas(c) {
+    if (!c) return false;
+    var regs = c.regions || [];
+    for (var i = 0; i < regs.length; i++) { if (PROVINCES.indexOf(regs[i]) !== -1) return false; }
+    var t = textOf(c);
+    if (!t) return false;
+    var low = t.toLowerCase();
+    if (t.indexOf("해외") !== -1) return true;
+    if (/esim|e-sim|usim/.test(low) || t.indexOf("유심사") !== -1 || t.indexOf("이심닷컴") !== -1) return true;
+    if (t.indexOf("구매대행") !== -1 || t.indexOf("해외배송") !== -1) return true;
+    if (EXCLUDE_RE.test(low)) return false;
+    if (t.indexOf("항공권") !== -1) return true;
+    if (DEST_RE.test(t) || LA_RE.test(t)) {
+      if (TRAVEL_RE.test(t) || c.category === "숙박·여행") return true;
+    }
+    return false;
+  }
+  return { isOverseas: isOverseas };
+})();

@@ -28,10 +28,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="./style.css?v=20261223-fee10p1">
+  <link rel="stylesheet" href="./style.css?v=20261223-overseas1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script src="./auth.js?v=20261223-fee10p1" defer></script>
-  <script src="./pwa.js?v=20261223-fee10p1" defer></script>
+  <script src="./auth.js?v=20261223-overseas1" defer></script>
+  <script src="./pwa.js?v=20261223-overseas1" defer></script>
   <!-- Google AdSense 사이트 소유권 확인 -->
   <meta name="google-adsense-account" content="ca-pub-3791715328614742">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3791715328614742" crossorigin="anonymous"></script>
@@ -62,26 +62,26 @@
         <p class="about-kicker"><span class="about-kicker-mark" aria-hidden="true"></span>ABOUT BLETTER</p>
         <h1 class="guide-intro-title" id="guideIntroTitle">협업 캠페인을 한곳에 모은<br>크리에이터 레터</h1>
         <p class="guide-intro-lead">
-          브레터는 국내·글로벌 <strong><span data-stat="sources">23</span>개 소스</strong>의 공개 협업·콜라보 캠페인을 모아 원고료·카테고리·채널·마감일로 비교할 수 있게 정리합니다.
-          신청·선정·진행은 원본 사이트에서 하루 4번 갱신되는 캠페인을 보고 바로 하면 됩니다.
+          브레터는 국내·해외·글로벌 <strong>공개 협업 캠페인</strong>을 한곳에 모아 원고료·채널·마감일로 쉽게 비교할 수 있게 정리합니다.
+          신청과 진행은 원본 사이트에서 하루 4번 새로 올라오는 캠페인을 보고 바로 하면 됩니다.
           아래에는 협업 전에 꼭 알아둘 실전 꿀팁만 짧게 모았습니다.
         </p>
         <ul class="about-stats guide-intro-stats">
           <li class="about-stat">
-            <p class="about-stat-num"><span data-stat="total">8,502</span><span class="about-stat-unit">건</span></p>
-            <p class="about-stat-label">수집 캠페인</p>
+            <p class="about-stat-num"><span data-stat="total">8,508</span><span class="about-stat-unit">건</span></p>
+            <p class="about-stat-label">진행 중인 캠페인</p>
           </li>
           <li class="about-stat about-stat-accent">
-            <p class="about-stat-num"><span data-stat="paid">2,099</span><span class="about-stat-unit">건</span></p>
+            <p class="about-stat-num"><span data-stat="paid">2,100</span><span class="about-stat-unit">건</span></p>
             <p class="about-stat-label">원고료 확정 캠페인</p>
           </li>
           <li class="about-stat">
-            <p class="about-stat-num"><span data-stat="xhs">100</span><span class="about-stat-unit">건</span></p>
-            <p class="about-stat-label">샤오홍슈 채널 협업</p>
+            <p class="about-stat-num"><span data-stat="reward50k">362</span><span class="about-stat-unit">건</span></p>
+            <p class="about-stat-label">원고료 5만 원 이상</p>
           </li>
           <li class="about-stat">
-            <p class="about-stat-num"><span data-stat="sources">23</span><span class="about-stat-unit">개</span></p>
-            <p class="about-stat-label">자동 수집 소스</p>
+            <p class="about-stat-num"><span data-stat="overseas">117</span><span class="about-stat-unit">건</span></p>
+            <p class="about-stat-label">해외 · 글로벌 캠페인</p>
           </li>
         </ul>
         <p class="guide-intro-foot">
@@ -212,7 +212,7 @@
     </div>
   </footer>
 
-  <script src="./config.js?v=20261223-fee10p1"></script>
+  <script src="./config.js?v=20261223-overseas1"></script>
   <script>
     (function () {
       "use strict";
@@ -237,32 +237,51 @@
       function fmt(n) { return Number(n).toLocaleString("ko-KR"); }
 
       var noteEl = document.getElementById("guideDataNote");
+      var isOverseas = (window.BletterOverseas && window.BletterOverseas.isOverseas) || function () { return false; };
       fetch(cfg.dataUrl || "./data/campaigns.json", { cache: "no-cache" })
         .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
         .then(function (data) {
           var list = Array.isArray(data) ? data : (data.campaigns || []);
-          var sources = (data && Array.isArray(data.sources) && data.sources.length) || 0;
-          // 메인 페이지 국내 협업 기본 화면과 같은 기준: 오늘(KST) 기준 마감되지 않은 한국어 캠페인
+          // 오늘(KST) 기준 아직 모집 중(마감 전)인 캠페인
           var today = (data && data.today) || "";
           function isActive(c) {
             if (!c) return false;
-            if (c.lang === "en") return false;
             if (c.alwaysOpen || !c.deadline) return true;
             return !today || String(c.deadline).slice(0, 10) >= today;
           }
+          // 원고료(원·P)만 금액으로 인정 — 제공내역 가치("가치")·제공형은 원고료에서 제외
+          function rewardUnitOf(item) {
+            if (item.rewardUnit != null && item.rewardUnit !== "") return item.rewardUnit;
+            var r = item.reward || 0;
+            if (r <= 0) return "";
+            if (item.rewardKind === "제공형") return "가치";
+            if (item.rewardKind === "원고료 제안 가능") return "";
+            var rt = String(item.rewardText || "");
+            if (/P|포인트/.test(rt)) return "P";
+            if (/원/.test(rt)) return "원";
+            return "P";
+          }
+          function moneyReward(item) {
+            var unit = rewardUnitOf(item), r = Number(item.reward) || 0;
+            if (r <= 0) return 0;
+            return (unit === "원" || unit === "P") ? r : 0;
+          }
+
           var active = list.filter(isActive);
           var total = active.length;
-          var paid = 0;
-          var xhs = 0;
+          var paid = 0, reward50k = 0, overseasGlobal = 0;
           active.forEach(function (c) {
             if (c.rewardKind === "원고료 확정") paid++;
-            if (Array.isArray(c.channels) && c.channels.indexOf("샤오홍슈") !== -1) xhs++;
+            if (moneyReward(c) >= 50000) reward50k++;
+            // 해외(isOverseas) + 글로벌 협업(샤오홍슈 채널) — 한 캠페인은 한 번만 센다(중복 제거)
+            var isGlobal = Array.isArray(c.channels) && c.channels.indexOf("샤오홍슈") !== -1;
+            if (isOverseas(c) || isGlobal) overseasGlobal++;
           });
 
-          if (total > 0) setStat("total", fmt(total));
-          if (sources > 0) setStat("sources", String(sources));
-          if (paid > 0) setStat("paid", fmt(paid));
-          setStat("xhs", fmt(xhs));
+          setStat("total", fmt(total));
+          setStat("paid", fmt(paid));
+          setStat("reward50k", fmt(reward50k));
+          setStat("overseas", fmt(overseasGlobal));
 
           var when = data && data.generatedAt ? formatKst(data.generatedAt) : "";
           if (noteEl && when) noteEl.textContent = "데이터 기준 " + when;
