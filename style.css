@@ -1202,7 +1202,7 @@ body.modal-open { overflow: hidden; }
 .lounge-status-text strong { color: var(--ink); font-weight: 800; }
 
 .lounge-toc-wrap { padding: 4px 0 18px; }
-.lounge-toc { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.lounge-toc { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 
 .lounge-section { padding: 42px 0; border-top: 1px solid var(--line); }
 .lounge-section .about-sec-head { align-items: flex-start; margin-bottom: 20px; }
@@ -1262,6 +1262,8 @@ body.modal-open { overflow: hidden; }
   border-radius: 50%; background: var(--ink);
 }
 .lounge-safety-list strong { color: var(--ink); font-weight: 700; }
+.lounge-rule { margin-top: 16px; padding: 16px 20px 14px; border-color: var(--card-line); border-left-color: var(--butter-300); }
+.lounge-rule .lounge-safety-list { margin-top: 0; }
 .lounge-safety-check {
   display: inline-flex; align-items: center; gap: 8px; max-width: 100%;
   margin-top: 14px; padding: 9px 12px; border: 1px dashed var(--line-strong); border-radius: 9px;
