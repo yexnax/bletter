@@ -134,11 +134,6 @@
           <p class="result-summary" id="resultSummary">캠페인을 불러오는 중…</p>
         </div>
         <div class="toolbar-right">
-          <button type="button" class="chip shortcut-chip" id="shortcutOpen" aria-haspopup="dialog" aria-controls="shortcutModal">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-            <span>앱 전용<span class="sc-chip-long"> 바로가기</span></span>
-            <span class="count" id="shortcutCount">0</span>
-          </button>
           <select id="sortSelect" class="sort-select" aria-label="정렬 기준">
             <option value="deadline">마감임박순</option>
             <option value="popular">인기순</option>
@@ -208,19 +203,6 @@
       <span class="footer-disclaimer">가격·인원·마감 등 캠페인 정보의 최종 기준은 원본 사이트입니다.</span>
     </div>
   </footer>
-
-  <!-- 앱 전용·로그인 고원고료 플랫폼 바로가기 모달 (config.js appShortcuts) -->
-  <div class="modal-backdrop" id="shortcutModal" hidden>
-    <div class="modal shortcut-modal" role="dialog" aria-modal="true" aria-labelledby="shortcutModalTitle" aria-describedby="shortcutModalDesc" tabindex="-1">
-      <button type="button" class="modal-close" id="shortcutModalClose" aria-label="앱 전용 바로가기 닫기">×</button>
-      <div class="shortcut-modal-head">
-        <p class="shortcut-eyebrow">APP · LOGIN ONLY</p>
-        <h2 class="shortcut-modal-title" id="shortcutModalTitle">앱 전용·로그인 고원고료 플랫폼</h2>
-        <p class="shortcut-modal-desc" id="shortcutModalDesc">자동 수집이 안 되는 앱·로그인 전용 사이트로 바로 연결됩니다. 새 창에서 열립니다.</p>
-      </div>
-      <div class="shortcut-list" id="shortcutList"></div>
-    </div>
-  </div>
 
   <!-- 0원 PWA 설치 버튼 (앱으로 설치되면 자동 숨김) -->
   <div class="pwa-install-wrap" id="pwaInstallWrap" hidden>
