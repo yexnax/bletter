@@ -2428,3 +2428,8 @@ html[data-lang]:not([data-lang="ko"]) .footer-ko { display: none; }
   html[data-lang="en"] .header-nav .nav-link { font-size: 10.5px; }
   .lang-drop > summary { padding: 0 5px 0 6px; }
 }
+
+/* 광고 슬롯 라벨(CSS content) 다국어 */
+html[data-lang="en"] .ad-slot::before { content: "AD · Ad space"; }
+html[data-lang="zh"] .ad-slot::before { content: "AD · 广告位"; }
+html[data-lang="ja"] .ad-slot::before { content: "AD · 広告枠"; }
