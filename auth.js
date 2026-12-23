@@ -4,7 +4,8 @@
      (publishableKey 는 공개용 키 — 비밀키는 절대 여기 넣지 않습니다)
    - 상단 인증 칩: 비로그인 "로그인" / 로그인 "닉네임 · 1,000P"
    - 로그인·회원가입 모달 (이메일 직접 가입/로그인, Google·카카오는 oauth 설정 시에만 동작)
-   - 계정 모달: 닉네임 변경 · 보유 포인트 · 연속 출석 · 포인트 내역(point_ledger) · 로그아웃
+   - 계정 모달: 닉네임 변경(중복 불가 · 90일 1회, 서버 RPC update_nickname) · 보유 포인트 · 연속 출석 ·
+     포인트 내역(point_ledger) · 내 소셜 채널 7종(비공개 creator_social_profiles) · 로그아웃
    - 휴대폰 미리보기·토스트 헬퍼 제공 (window.BletterAuth)
    ========================================================= */
 (function () {
@@ -68,6 +69,18 @@
     popular_campaign_early: "인기 캠페인 선공개"
   };
 
+  // 내 소셜 채널 7종 — creator_social_profiles (본인·관리자/광고주만 열람, 다른 회원 비공개)
+  var SOCIAL_FIELDS = [
+    { key: "instagram", label: "인스타그램", ph: "@yexna" },
+    { key: "youtube", label: "유튜브", ph: "https://www.youtube.com/@..." },
+    { key: "tiktok", label: "틱톡", ph: "@yexna" },
+    { key: "blog", label: "네이버 블로그", ph: "https://blog.naver.com/..." },
+    { key: "threads", label: "스레드", ph: "https://www.threads.net/@..." },
+    { key: "xiaohongshu", label: "샤오홍슈", ph: "@yexna 또는 프로필 주소" },
+    { key: "naver_clip", label: "네이버 클립", ph: "https://clip.naver.com/@..." }
+  ];
+  var NICK_COOLDOWN_DAYS = 90;
+
   /* ------------------------------------------------------------ helpers */
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
@@ -123,6 +136,51 @@
     if (low.indexOf("not_authenticated") !== -1) return "로그인이 필요해요.";
     if (low.indexOf("insufficient_points") !== -1) return "포인트가 부족해요.";
     return m || "잠시 후 다시 시도해 주세요.";
+  }
+
+  function translateNickError(err) {
+    var m = String((err && (err.message || err.error_description)) || err || "");
+    var code = String((err && (err.code || err.error_code)) || "");
+    var low = m.toLowerCase();
+    if (low.indexOf("duplicate_nickname") !== -1 || code === "23505"
+        || low.indexOf("profiles_nickname_unique_idx") !== -1 || low.indexOf("duplicate key value") !== -1) {
+      return "이미 다른 회원이 쓰고 있는 닉네임이에요. 다른 닉네임으로 바꿔 주세요.";
+    }
+    var cd = m.match(/cooldown_90d\|(\d{4}-\d{2}-\d{2})/);
+    if (cd) return "닉네임은 3개월(90일)에 1번만 바꿀 수 있어요. 다음 변경 가능일: " + cd[1];
+    if (low.indexOf("cooldown_90d") !== -1) return "닉네임은 3개월(90일)에 1번만 바꿀 수 있어요.";
+    if (low.indexOf("invalid_nickname") !== -1) return "닉네임은 2~20자로 입력해 주세요.";
+    if (low.indexOf("protected_column") !== -1) return "닉네임 외 항목은 여기서 바꿀 수 없어요.";
+    return translateError(err);
+  }
+
+  function fmtKstDate(ms) {
+    try {
+      return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+    } catch (e) {
+      var d = new Date(ms);
+      var mm = String(d.getMonth() + 1); var dd = String(d.getDate());
+      return d.getFullYear() + "-" + (mm.length < 2 ? "0" + mm : mm) + "-" + (dd.length < 2 ? "0" + dd : dd);
+    }
+  }
+
+  function nickNextChangeMs(profile) {
+    if (!profile || !profile.nickname_changed_at) return null;
+    var t = Date.parse(profile.nickname_changed_at);
+    if (!isFinite(t)) return null;
+    return t + NICK_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+  }
+
+  function nickHintText(profile) {
+    var next = nickNextChangeMs(profile);
+    if (next && next > Date.now()) {
+      return "중복 불가 · 변경 후 90일간 재변경 불가 · 다음 변경 가능: " + fmtKstDate(next);
+    }
+    return "중복 불가 · 변경 후 90일간 재변경 불가";
+  }
+
+  function nickCooldownMsg(nextMs) {
+    return "닉네임은 3개월(90일)에 1번만 바꿀 수 있어요. 다음 변경 가능일: " + fmtKstDate(nextMs);
   }
 
   /* ------------------------------------------------------- auth session */
@@ -585,7 +643,26 @@
               '<input type="text" id="accountNickInput" maxlength="20" value="' + esc(nick) + '" autocomplete="nickname">' +
               '<button type="button" class="account-mini-btn" id="accountNickSave">변경</button>' +
             "</div>" +
+            '<p class="account-nick-hint" id="accountNickHint">' + esc(nickHintText(p)) + "</p>" +
             '<p class="account-msg" id="accountNickMsg" role="status" aria-live="polite"></p>' +
+          "</div>" +
+          '<div class="account-social" id="accountSocial">' +
+            '<div class="account-social-head">' +
+              '<h3 class="account-social-title">내 소셜 채널 <span class="account-social-badge">비공개</span></h3>' +
+              '<p class="account-social-desc">다른 회원에게 보이지 않고, 브랜드 제안 시 관리자·광고주만 확인해요.</p>' +
+            "</div>" +
+            '<div class="account-social-grid">' +
+              SOCIAL_FIELDS.map(function (f) {
+                return '<label class="account-social-field" for="accountSocial_' + f.key + '">' +
+                  "<span>" + esc(f.label) + "</span>" +
+                  '<input type="text" id="accountSocial_' + f.key + '" data-social-key="' + f.key + '" maxlength="300" placeholder="' + esc(f.ph) + '" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+                "</label>";
+              }).join("") +
+            "</div>" +
+            '<div class="account-social-foot">' +
+              '<p class="account-msg" id="accountSocialMsg" role="status" aria-live="polite"></p>' +
+              '<button type="button" class="account-mini-btn account-social-save" id="accountSocialSave">저장</button>' +
+            "</div>" +
           "</div>" +
           (p.referral_code
             ? '<div class="account-ref"><span>내 초대 코드</span><strong id="accountRefCode">' + esc(p.referral_code) + "</strong>" +
@@ -638,6 +715,58 @@
       .catch(function (e) { pushErr(e); renderLedger([]); });
   }
 
+  function loadSocial() {
+    if (!sb || !state.user) return;
+    sb.from("creator_social_profiles")
+      .select("instagram,youtube,tiktok,blog,threads,xiaohongshu,naver_clip")
+      .eq("user_id", state.user.id)
+      .maybeSingle()
+      .then(function (res) {
+        if (modalKind !== "account") return;
+        if (res.error) {
+          if (String(res.error.code || "") !== "42P01") pushErr(res.error);
+          var msg = $("#accountSocialMsg");
+          if (msg) { msg.textContent = "소셜 채널을 불러오지 못했어요. 잠시 후 다시 시도해 주세요."; msg.className = "account-msg is-error"; }
+          return;
+        }
+        var row = res.data || {};
+        SOCIAL_FIELDS.forEach(function (f) {
+          var el = document.getElementById("accountSocial_" + f.key);
+          if (el && document.activeElement !== el) el.value = row[f.key] || "";
+        });
+      })
+      .catch(function (e) { pushErr(e); });
+  }
+
+  function saveSocial() {
+    if (!sb || !state.user) return;
+    var btn = $("#accountSocialSave");
+    var msg = $("#accountSocialMsg");
+    var row = { user_id: state.user.id };
+    SOCIAL_FIELDS.forEach(function (f) {
+      var el = document.getElementById("accountSocial_" + f.key);
+      row[f.key] = el ? (el.value || "").trim() : "";
+    });
+    if (btn) btn.disabled = true;
+    sb.from("creator_social_profiles")
+      .upsert(row, { onConflict: "user_id" })
+      .then(function (res) {
+        if (btn) btn.disabled = false;
+        if (res.error) {
+          pushErr(res.error);
+          if (msg) { msg.textContent = "저장하지 못했어요. 잠시 후 다시 시도해 주세요."; msg.className = "account-msg is-error"; }
+          return;
+        }
+        if (msg) { msg.textContent = "저장했어요."; msg.className = "account-msg is-ok"; }
+        toast("내 소셜 채널을 저장했어요. 다른 회원에게는 보이지 않아요.");
+      })
+      .catch(function (e) {
+        if (btn) btn.disabled = false;
+        pushErr(e);
+        if (msg) { msg.textContent = "저장하지 못했어요. 인터넷 연결을 확인해 주세요."; msg.className = "account-msg is-error"; }
+      });
+  }
+
   function openAccountModal() {
     if (!state.user) { openAuthModal("login"); return; }
     openModalShell("account");
@@ -649,14 +778,17 @@
       var streak = $("#accountStreak");
       var nameEl = $("#accountModalTitle");
       var input = $("#accountNickInput");
+      var hint = $("#accountNickHint");
       if (pts) pts.textContent = fmtPoints((p && p.points) || 0);
       if (streak) streak.textContent = ((p && p.streak_count) || 0) + "일";
       if (nameEl && p && p.nickname) nameEl.textContent = p.nickname;
       if (input && p && p.nickname && document.activeElement !== input) input.value = p.nickname;
+      if (hint) hint.textContent = nickHintText(p || state.profile);
       updateChip();
     });
 
     loadLedger();
+    loadSocial();
 
     // 마이페이지 안 [1:1 채팅] — 누르면 계정 모달을 닫고 바로 채팅 드로어를 엽니다.
     var chatBtn = $("#accountChatBtn");
@@ -695,21 +827,38 @@
         var msg = $("#accountNickMsg");
         var nick = (input.value || "").trim();
         if (nick.length < 2 || nick.length > 20) { msg.textContent = "닉네임은 2~20자로 입력해 주세요."; msg.className = "account-msg is-error"; return; }
+        var cur = (state.profile && state.profile.nickname) || "";
+        if (nick === cur) { msg.textContent = "지금 쓰고 있는 닉네임과 같아요."; msg.className = "account-msg is-ok"; return; }
+        var nextMs = nickNextChangeMs(state.profile);
+        if (nextMs && nextMs > Date.now()) {
+          msg.textContent = nickCooldownMsg(nextMs);
+          msg.className = "account-msg is-error";
+          return;
+        }
         save.disabled = true;
-        sb.from("profiles").update({ nickname: nick }).eq("id", state.user.id).then(function (res) {
+        sb.rpc("update_nickname", { p_nickname: nick }).then(function (res) {
           save.disabled = false;
-          if (res.error) { msg.textContent = translateError(res.error); msg.className = "account-msg is-error"; return; }
-          return loadProfile().then(function () {
+          if (res.error) { msg.textContent = translateNickError(res.error); msg.className = "account-msg is-error"; return; }
+          var data = res.data || {};
+          var changed = data.changed !== false;
+          return loadProfile().then(function (p) {
             emit();
-            msg.textContent = "닉네임을 바꿨어요.";
+            var fresh = p || state.profile || {};
+            msg.textContent = changed ? "닉네임을 바꿨어요." : "지금 쓰고 있는 닉네임과 같아요.";
             msg.className = "account-msg is-ok";
             var nameEl = $("#accountModalTitle");
-            if (nameEl) nameEl.textContent = nick;
-            toast("닉네임을 \"" + nick + "\"(으)로 바꿨어요.");
+            if (nameEl && fresh.nickname) nameEl.textContent = fresh.nickname;
+            if (input && fresh.nickname) input.value = fresh.nickname;
+            var hint = $("#accountNickHint");
+            if (hint) hint.textContent = nickHintText(fresh);
+            if (changed) toast("닉네임을 \"" + nick + "\"(으)로 바꿨어요. 90일 후에 다시 바꿀 수 있어요.");
           });
-        }).catch(function (e) { save.disabled = false; msg.textContent = translateError(e); msg.className = "account-msg is-error"; });
+        }).catch(function (e) { save.disabled = false; msg.textContent = translateNickError(e); msg.className = "account-msg is-error"; });
       });
     }
+
+    var socialSave = $("#accountSocialSave");
+    if (socialSave) socialSave.addEventListener("click", saveSocial);
 
     var copyBtn = $("#accountRefCopy");
     if (copyBtn) {

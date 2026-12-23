@@ -1628,6 +1628,28 @@ body.modal-open { overflow: hidden; }
 }
 .account-ref strong { font-family: var(--font-en); font-size: 13px; font-weight: 700; letter-spacing: .06em; color: var(--ink); }
 .account-ref .account-mini-btn { height: 28px; padding: 0 9px; font-size: 11px; margin-left: auto; }
+.account-nick-hint { margin-top: 6px; font-size: 11px; font-weight: 600; color: var(--muted); line-height: 1.45; }
+/* 내 소셜 채널 (비공개 · 브랜드 제안용) — 버터옐로 포인트만 살짝 */
+.account-social { margin-top: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-soft); }
+.account-social-head { display: grid; gap: 4px; }
+.account-social-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; font-weight: 800; letter-spacing: -.01em; color: var(--ink); }
+.account-social-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--butter-300); background: var(--butter-50); color: var(--ink-2); font-size: 10px; font-weight: 800; letter-spacing: 0; }
+.account-social-desc { margin: 0; font-size: 11px; font-weight: 600; color: var(--muted); line-height: 1.45; }
+.account-social-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.account-social-field { display: grid; gap: 4px; min-width: 0; }
+.account-social-field span { font-size: 11px; font-weight: 700; color: var(--ink-2); }
+.account-social-field input {
+  width: 100%; min-width: 0; height: 36px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 9px;
+  background: #fff; font-family: inherit; font-size: 12px; font-weight: 600; color: var(--ink);
+}
+.account-social-field input::placeholder { font-weight: 500; color: var(--muted-2); }
+.account-social-field input:focus { outline: 0; border-color: var(--ink); }
+.account-social-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.account-social-foot .account-msg { margin-top: 0; margin-right: auto; }
+.account-social-save { height: 34px; padding: 0 14px; }
+@media (max-width: 480px) {
+  .account-social-grid { grid-template-columns: 1fr; }
+}
 .account-ledger { margin-top: 18px; }
 .account-ledger-title { font-size: 12.5px; font-weight: 800; letter-spacing: -.01em; color: var(--ink); }
 .account-ledger-list { margin-top: 8px; max-height: 232px; overflow-y: auto; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
