@@ -2522,8 +2522,32 @@ html[data-lang="ja"] .ad-slot::before { content: "AD · 広告枠"; }
 .card-done-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .card-done:hover { border-color: var(--ink); color: var(--ink); background: #fff; }
 .card-done:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.card-done.is-applied { background: var(--butter-200); border-color: var(--butter-300); color: var(--ink); padding: 0 9px; box-shadow: 0 2px 8px rgba(24, 24, 27, .10); }
-.card-done.is-applied:hover { background: var(--butter-100); border-color: var(--ink); }
+/* 지원 완료 카드 — 썸네일 우상단 모서리 책갈피(리본) 배지 · 카드는 은은하게 톤다운 */
+.card-done.is-applied {
+  top: 0; right: 0; z-index: 4;
+  display: block; width: 27px; height: 78px; max-width: none;
+  padding: 10px 0 0; text-align: center;
+  border: 0; border-radius: 0;
+  background: var(--ink); color: var(--butter-200);
+  box-shadow: 0 6px 14px rgba(24, 24, 27, .22);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 8px), 0 100%);
+  writing-mode: vertical-rl; text-orientation: upright;
+  font-size: 11px; font-weight: 800; letter-spacing: .08em; line-height: 1;
+  white-space: nowrap; overflow: visible;
+  transition: background .14s, color .14s;
+}
+.card-done.is-applied .card-done-label { overflow: visible; text-overflow: clip; }
+.card-done.is-applied .card-done-label-hover { display: none; }
+.card-done.is-applied:hover, .card-done.is-applied:focus-visible {
+  background: var(--butter-200); color: var(--ink); border: 0; transform: none; box-shadow: 0 6px 14px rgba(24, 24, 27, .22);
+}
+.card-done.is-applied:hover .card-done-label-default,
+.card-done.is-applied:focus-visible .card-done-label-default { display: none; }
+.card-done.is-applied:hover .card-done-label-hover,
+.card-done.is-applied:focus-visible .card-done-label-hover { display: inline; }
+.card-done.is-applied:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+.card[data-applied="1"] { opacity: .72; transition: opacity .16s ease, box-shadow .2s ease, border-color .2s ease; }
+.card[data-applied="1"]:hover, .card[data-applied="1"]:focus-within { opacity: 1; }
 .card[data-applied="1"] .card-title a { color: var(--ink-2); }
 
 /* 툴바 — 내 지원 내역 · 지원 완료 포함 토글 */
@@ -2641,7 +2665,7 @@ a.applied-item-title:hover { text-decoration: underline; text-underline-offset: 
 
 @media (max-width: 720px) {
   .card-done { top: 8px; right: 8px; height: 23px; padding: 0 8px 0 6px; font-size: 10.5px; gap: 3px; }
-  .card-done.is-applied { padding: 0 8px; }
+  .card-done.is-applied { width: 23px; height: 68px; padding: 8px 0 0; font-size: 10px; letter-spacing: .06em; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 7px), 0 100%); }
   .applied-toggle { height: 30px; padding: 0 10px; font-size: 12px; border-radius: 9px; }
   .applied-open-btn { height: 26px; font-size: 11px; padding: 0 8px 0 10px; }
   .action-toast { bottom: 16px; font-size: 12px; }
@@ -2671,59 +2695,3 @@ a.applied-item-title:hover { text-decoration: underline; text-underline-offset: 
   .card-id { font-size: 9.5px; letter-spacing: 0; }
 }
 
-/* 외부 캠페인 복귀 시 확인 바 — "방금 보신 캠페인, 지원 완료하셨나요?" (미니멀 하단 바) */
-.return-prompt {
-  position: fixed; left: 50%; bottom: 22px; z-index: 310;
-  display: flex; align-items: center; gap: 12px;
-  width: min(620px, calc(100vw - 24px));
-  padding: 11px 12px 11px 16px;
-  background: var(--paper); border: 1px solid var(--line);
-  border-radius: 16px; box-shadow: 0 14px 40px rgba(24, 24, 27, .14);
-  transform: translate(-50%, 16px); opacity: 0;
-  transition: opacity .2s, transform .2s;
-}
-.return-prompt.is-show { transform: translate(-50%, 0); opacity: 1; }
-.return-prompt-main { flex: 1 1 auto; min-width: 0; }
-.return-prompt-q { font-size: 12px; font-weight: 800; letter-spacing: -.01em; color: var(--ink); line-height: 1.35; }
-.return-prompt-meta { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 2px; }
-.return-prompt-title {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 11.5px; font-weight: 600; color: var(--ink-2);
-}
-.return-prompt-site {
-  flex: none; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  padding: 1px 6px; border-radius: var(--pill);
-  background: var(--bg-soft); border: 1px solid var(--line);
-  font-size: 10px; font-weight: 700; color: var(--muted);
-}
-.return-prompt-actions { flex: none; display: flex; align-items: center; gap: 6px; }
-.return-prompt-yes {
-  height: 32px; padding: 0 12px; border-radius: 10px;
-  border: 1px solid var(--butter-300); background: var(--butter-200); color: var(--ink);
-  font-family: inherit; font-size: 12px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap;
-  transition: background .14s, border-color .14s;
-}
-.return-prompt-yes:hover { background: #FFE461; border-color: var(--butter-400); }
-.return-prompt-yes:focus-visible, .return-prompt-no:focus-visible, .return-prompt-close:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.return-prompt-no {
-  height: 32px; padding: 0 10px; border-radius: 10px;
-  border: 1px solid var(--line); background: #fff; color: var(--ink-2);
-  font-family: inherit; font-size: 12px; font-weight: 700; white-space: nowrap;
-  transition: border-color .14s, color .14s;
-}
-.return-prompt-no:hover { border-color: #C9C9D0; color: var(--ink); }
-.return-prompt-close {
-  flex: none; display: inline-grid; place-items: center;
-  width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent;
-  color: var(--muted); font-size: 18px; line-height: 1;
-  transition: background .14s, color .14s;
-}
-.return-prompt-close:hover { background: var(--bg-soft); color: var(--ink); }
-@media (max-width: 720px) {
-  .return-prompt { bottom: 12px; flex-direction: column; align-items: stretch; gap: 8px; padding: 11px 12px; border-radius: 14px; }
-  .return-prompt-main { padding-right: 30px; }
-  .return-prompt-actions { justify-content: flex-end; }
-  .return-prompt-yes { flex: 1 1 auto; height: 34px; }
-  .return-prompt-no { height: 34px; }
-  .return-prompt-close { position: absolute; top: 6px; right: 8px; width: 26px; height: 26px; font-size: 16px; }
-}
