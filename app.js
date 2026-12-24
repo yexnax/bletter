@@ -267,6 +267,24 @@
   var appliedToastEl = null;
   var appliedToastTimer = null;
 
+  /* ── '지원 완료 포함' 선택 기억(localStorage) · 외부 복귀 확인 바(sessionStorage) ── */
+  var SHOW_APPLIED_KEY = "bletter_show_applied";
+  var RETURN_PENDING_KEY = "bletter_return_pending";
+  var RETURN_PENDING_TTL = 30 * 60 * 1000; // 30분
+  var RETURN_AWAY_MIN_MS = 2000;            // 2초 이상 밖에 있다 돌아왔을 때만
+  var urlAppliedExplicit = false;
+  var lastAwayAt = 0;
+  var returnPromptEl = null;
+  var returnPromptId = "";
+  var returnPromptAfterAuth = null;         // 비로그인 '네' → 로그인 성공 시 이어서 기록
+  var authWatchTimer = null;
+  function readShowAppliedPref() {
+    try { return localStorage.getItem(SHOW_APPLIED_KEY) === "1"; } catch (e) { return false; }
+  }
+  function writeShowAppliedPref(v) {
+    try { localStorage.setItem(SHOW_APPLIED_KEY, v ? "1" : "0"); } catch (e) { /* noop */ }
+  }
+
   function appliedApi() { return (window.BletterAuth && window.BletterAuth.applied) || null; }
   function isAppliedHidden(item) {
     var ap = appliedApi();
@@ -400,7 +418,21 @@
       });
       return;
     }
-    var item = findCampaign(id);
+    markAppliedWithUndo(id, null);
+  }
+  // 낙관적 upsert + 4초 실행 취소 토스트 (카드 [지원 완료] · 복귀 확인 바 [네, 기록·숨기기] 공용)
+  function markAppliedWithUndo(id, fallbackItem) {
+    var A = window.BletterAuth;
+    var ap = appliedApi();
+    if (!A || !ap) return;
+    if (typeof A.isLoggedIn !== "function" || !A.isLoggedIn()) {
+      if (typeof A.openAuthModal === "function") {
+        A.openAuthModal("login", "로그인하면 폰·PC 어디서든 자동 저장돼요");
+      }
+      return;
+    }
+    if (ap.get(id)) return; // 이미 지원 완료로 기록됨
+    var item = findCampaign(id) || fallbackItem;
     if (!item) return;
     ap.markApplied(id, snapshotOf(item)).then(function () {
       showActionToast("지원 완료로 기록·숨김 처리했어요", "실행 취소", function () {
@@ -414,6 +446,176 @@
       }, 4000);
     }).catch(function () {
       if (A.toast) A.toast("지원 완료로 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
+    });
+  }
+
+  /* ── 외부 캠페인 페이지에 다녀오면 "방금 보신 캠페인, 지원 완료하셨나요?" 하단 바 ──
+     - 카드의 제목/썸네일/지원하기(원본 링크)를 누른 순간, 아직 지원 완료가 아닌 캠페인의
+       최소 스냅샷을 sessionStorage 에 기록(30분 유효)
+     - 탭·창이 2초 이상 숨었다가 다시 보이거나 포커스를 되찾으면 하단 바를 띄운다
+     - [네, 기록·숨기기] → 카드 [지원 완료] 와 같은 경로(낙관적 upsert + 실행 취소 토스트)
+       비로그인이면 "로그인하면 폰·PC 어디서든 자동 저장돼요" 안내와 함께 로그인 모달 → 로그인 성공 시 이어서 기록
+     - [아니요] / X → 즉시 닫고 다시 뜨지 않게 sessionStorage 비움 */
+  function readReturnPending() {
+    try {
+      var raw = sessionStorage.getItem(RETURN_PENDING_KEY);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (!o || !o.id) return null;
+      if (Date.now() - (Number(o.at) || 0) > RETURN_PENDING_TTL) { clearReturnPending(); return null; }
+      return o;
+    } catch (e) { return null; }
+  }
+  function writeReturnPending(item) {
+    if (!item || !item.id) return;
+    if (appliedApi() && appliedApi().get(item.id)) return; // 이미 지원 완료로 기록된 캠페인은 묻지 않음
+    var payload = {
+      id: String(item.id),
+      title: String(item.title || "").slice(0, 200),
+      site: item.site || "",
+      url: item.url || "",
+      at: Date.now()
+    };
+    try { sessionStorage.setItem(RETURN_PENDING_KEY, JSON.stringify(payload)); } catch (e) { /* noop */ }
+    lastAwayAt = 0;
+    return payload;
+  }
+  function clearReturnPending() {
+    try { sessionStorage.removeItem(RETURN_PENDING_KEY); } catch (e) { /* noop */ }
+  }
+  function ensureReturnPrompt() {
+    if (returnPromptEl) return returnPromptEl;
+    var el = document.createElement("div");
+    el.className = "return-prompt";
+    el.id = "returnPrompt";
+    el.setAttribute("role", "region");
+    el.setAttribute("aria-label", "지원 완료 확인");
+    el.hidden = true;
+    el.innerHTML =
+      '<div class="return-prompt-main">' +
+        '<p class="return-prompt-q">방금 보신 캠페인, 지원 완료하셨나요?</p>' +
+        '<p class="return-prompt-meta">' +
+          '<span class="return-prompt-title"></span>' +
+          '<span class="return-prompt-site"></span>' +
+        '</p>' +
+      '</div>' +
+      '<div class="return-prompt-actions">' +
+        '<button type="button" class="return-prompt-yes">네, 기록·숨기기</button>' +
+        '<button type="button" class="return-prompt-no">아니요</button>' +
+        '<button type="button" class="return-prompt-close" aria-label="닫기">×</button>' +
+      '</div>';
+    el.addEventListener("click", function (e) {
+      if (!e.target || !e.target.closest) return;
+      if (e.target.closest(".return-prompt-yes")) { onReturnPromptYes(); return; }
+      if (e.target.closest(".return-prompt-no") || e.target.closest(".return-prompt-close")) {
+        hideReturnPrompt();
+        clearReturnPending();
+      }
+    });
+    document.body.appendChild(el);
+    returnPromptEl = el;
+    return el;
+  }
+  function showReturnPrompt(pending) {
+    var el = ensureReturnPrompt();
+    returnPromptId = String(pending.id);
+    var titleEl = $(".return-prompt-title", el);
+    var siteEl = $(".return-prompt-site", el);
+    if (titleEl) { titleEl.textContent = pending.title || ""; titleEl.title = pending.title || ""; }
+    if (siteEl) {
+      if (pending.site) { siteEl.textContent = pending.site; siteEl.hidden = false; }
+      else { siteEl.hidden = true; }
+    }
+    el.hidden = false;
+    requestAnimationFrame(function () { if (returnPromptEl === el) el.classList.add("is-show"); });
+  }
+  function hideReturnPrompt() {
+    returnPromptId = "";
+    if (!returnPromptEl) return;
+    returnPromptEl.classList.remove("is-show");
+    returnPromptEl.hidden = true;
+  }
+  function maybeShowReturnPrompt() {
+    if (document.visibilityState === "hidden") return;
+    var pending = readReturnPending();
+    if (!pending) { hideReturnPrompt(); return; }
+    if (appliedApi() && appliedApi().get(pending.id)) {
+      clearReturnPending();
+      hideReturnPrompt();
+      return;
+    }
+    var away = Date.now() - (lastAwayAt || pending.at || 0);
+    if (away < RETURN_AWAY_MIN_MS) return; // 너무 성급한 오작동 방지
+    if (!returnPromptEl || returnPromptEl.hidden || returnPromptId !== String(pending.id)) {
+      showReturnPrompt(pending);
+    }
+  }
+  function watchAuthModalCancel() {
+    if (authWatchTimer) clearInterval(authWatchTimer);
+    authWatchTimer = setInterval(function () {
+      var ov = document.getElementById("authOverlay");
+      if (ov && !ov.hidden) return;
+      clearInterval(authWatchTimer); authWatchTimer = null;
+      var A = window.BletterAuth;
+      if (!(A && typeof A.isLoggedIn === "function" && A.isLoggedIn())) {
+        returnPromptAfterAuth = null; // 모달을 그냥 닫은 경우 다음 로그인에 끌고 가지 않는다
+      }
+    }, 400);
+  }
+  function onReturnPromptYes() {
+    var pending = readReturnPending();
+    var id = pending ? pending.id : returnPromptId;
+    hideReturnPrompt();
+    if (!id) return;
+    clearReturnPending();
+    if (appliedApi() && appliedApi().get(id)) return;
+    var A = window.BletterAuth;
+    if (!(A && typeof A.isLoggedIn === "function" && A.isLoggedIn())) {
+      var item = findCampaign(id) || (pending ? pending : null);
+      if (!item) return;
+      returnPromptAfterAuth = { id: id, item: item };
+      if (A && typeof A.openAuthModal === "function") {
+        A.openAuthModal("login", "로그인하면 폰·PC 어디서든 자동 저장돼요");
+        watchAuthModalCancel();
+      } else {
+        returnPromptAfterAuth = null;
+      }
+      return;
+    }
+    markAppliedWithUndo(id, pending);
+  }
+  function noteCampaignExternalClick(a) {
+    if (!a) return;
+    var card = a.closest ? a.closest("article.card[data-id]") : null;
+    if (!card) return;
+    var item = findCampaign(card.dataset.id);
+    if (item) writeReturnPending(item);
+  }
+  function initReturnPrompt() {
+    var grid = $("#cardGrid");
+    if (grid) {
+      grid.addEventListener("click", function (e) {
+        if (e.defaultPrevented) return;
+        noteCampaignExternalClick(e.target && e.target.closest ? e.target.closest("a[href]") : null);
+      });
+      grid.addEventListener("auxclick", function (e) {
+        if (e.button !== 1 || e.defaultPrevented) return;
+        noteCampaignExternalClick(e.target && e.target.closest ? e.target.closest("a[href]") : null);
+      });
+    }
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "hidden") lastAwayAt = Date.now();
+      else maybeShowReturnPrompt();
+    });
+    window.addEventListener("blur", function () { lastAwayAt = Date.now(); });
+    window.addEventListener("focus", maybeShowReturnPrompt);
+    document.addEventListener("bletter-auth-success", function () {
+      var p = returnPromptAfterAuth;
+      returnPromptAfterAuth = null;
+      if (authWatchTimer) { clearInterval(authWatchTimer); authWatchTimer = null; }
+      if (!p || !p.id) return;
+      if (appliedApi() && appliedApi().get(p.id)) return;
+      markAppliedWithUndo(p.id, findCampaign(p.id) || p.item);
     });
   }
 
@@ -647,8 +849,12 @@
     $("#sortSelect").value = state.sort;
     // 옛 '글로벌 협업' 탭 링크(?view=global) 호환 — 통합 '협업' 화면에서 샤오홍슈 채널 필터를 자동 선택
     if (p.get("view") === "global") state.channels.add("샤오홍슈");
-    // ?applied=1 — 마이페이지 '내 지원 내역'의 [협업 목록에서 보기] 링크: 숨긴 지원 완료 캠페인까지 표시
-    if (p.get("applied") === "1") state.showApplied = true;
+    // ?applied=1 — 마이페이지 '내 지원 내역'의 [협업 목록에서 보기] 링크: 숨긴 지원 완료 캠페인까지 표시 (URL 우선)
+    // URL에 없으면 지난번에 고른 '지원 완료 포함' 선택(localStorage)을 그대로 유지
+    var apParam = p.get("applied");
+    if (apParam === "1") { state.showApplied = true; urlAppliedExplicit = true; }
+    else if (apParam === "0") { state.showApplied = false; }
+    else { state.showApplied = readShowAppliedPref(); }
     ["ch", "type", "region", "site", "cat"].forEach(function (key) {
       var raw = p.get(key);
       if (!raw) return;
@@ -1413,6 +1619,7 @@
     if (toggle) {
       toggle.addEventListener("click", function () {
         state.showApplied = !state.showApplied;
+        writeShowAppliedPref(state.showApplied); // 다음 접속·새로고침에도 유지
         toggle.setAttribute("aria-pressed", state.showApplied ? "true" : "false");
         apply();
       });
@@ -1430,13 +1637,17 @@
       var reason = e && e.detail && e.detail.reason;
       var sig = appliedSignature();
       syncAppliedControls();
+      // 복귀 확인 바에 대기 중인 캠페인이 지원 완료가 되었으면 바를 닫고 다시 묻지 않는다
+      var pend = readReturnPending();
+      if (pend && appliedApi() && appliedApi().get(pend.id)) { clearReturnPending(); hideReturnPrompt(); }
       if (reason === "memo" || sig === lastAppliedSig) return;
       lastAppliedSig = sig;
       apply({ keepRendered: true });
     });
     document.addEventListener("bletter-auth", function (e) {
       var logged = !!(e && e.detail && e.detail.loggedIn);
-      if (!logged) state.showApplied = false;
+      if (logged) { if (!urlAppliedExplicit) state.showApplied = readShowAppliedPref(); }
+      else state.showApplied = false;
       var sig = appliedSignature();
       syncAppliedControls();
       if (sig !== lastAppliedSig) {
@@ -1649,6 +1860,7 @@
     document.documentElement.classList.toggle("ads-on", adsActive());
     bindEvents();
     bindGuestApplyLimit();
+    initReturnPrompt();
     syncAppliedControls();
     initAboutModal();
     // 정적 광고 슬롯(상단·사이드바) 채우기 — 설정 전이면 숨김
