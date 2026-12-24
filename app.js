@@ -278,6 +278,11 @@
   var returnPromptId = "";
   var returnPromptAfterAuth = null;         // 비로그인 '네' → 로그인 성공 시 이어서 기록
   var authWatchTimer = null;
+  var RETURN_DEBUG = /[?&]returndebug=1/.test(location.search);
+  function rdbg(msg) {
+    if (!RETURN_DEBUG) return;
+    try { (window.__RETURN_DEBUG__ = window.__RETURN_DEBUG__ || []).push(msg + "@" + Date.now()); } catch (e) { /* noop */ }
+  }
   function readShowAppliedPref() {
     try { return localStorage.getItem(SHOW_APPLIED_KEY) === "1"; } catch (e) { return false; }
   }
@@ -467,8 +472,8 @@
     } catch (e) { return null; }
   }
   function writeReturnPending(item) {
-    if (!item || !item.id) return;
-    if (appliedApi() && appliedApi().get(item.id)) return; // 이미 지원 완료로 기록된 캠페인은 묻지 않음
+    if (!item || !item.id) { rdbg("write:none"); return; }
+    if (appliedApi() && appliedApi().get(item.id)) { rdbg("write:already-applied"); return; } // 이미 지원 완료로 기록된 캠페인은 묻지 않음
     var payload = {
       id: String(item.id),
       title: String(item.title || "").slice(0, 200),
@@ -476,7 +481,7 @@
       url: item.url || "",
       at: Date.now()
     };
-    try { sessionStorage.setItem(RETURN_PENDING_KEY, JSON.stringify(payload)); } catch (e) { /* noop */ }
+    try { sessionStorage.setItem(RETURN_PENDING_KEY, JSON.stringify(payload)); rdbg("write:stored:" + payload.id); } catch (e) { rdbg("write:store-err:" + (e && e.name)); }
     lastAwayAt = 0;
     return payload;
   }
@@ -536,8 +541,10 @@
     returnPromptEl.hidden = true;
   }
   function maybeShowReturnPrompt() {
+    rdbg("maybe:state=" + document.visibilityState + ",lastAway=" + lastAwayAt);
     if (document.visibilityState === "hidden") return;
     var pending = readReturnPending();
+    rdbg("maybe:pending=" + (pending ? pending.id : "null"));
     if (!pending) { hideReturnPrompt(); return; }
     if (appliedApi() && appliedApi().get(pending.id)) {
       clearReturnPending();
@@ -545,7 +552,9 @@
       return;
     }
     var away = Date.now() - (lastAwayAt || pending.at || 0);
+    rdbg("maybe:away=" + away);
     if (away < RETURN_AWAY_MIN_MS) return; // 너무 성급한 오작동 방지
+    rdbg("maybe:show");
     if (!returnPromptEl || returnPromptEl.hidden || returnPromptId !== String(pending.id)) {
       showReturnPrompt(pending);
     }
@@ -585,16 +594,21 @@
     markAppliedWithUndo(id, pending);
   }
   function noteCampaignExternalClick(a) {
+    rdbg("extclick:" + (a ? "a" : "null"));
     if (!a) return;
     var card = a.closest ? a.closest("article.card[data-id]") : null;
+    rdbg("extclick:card=" + (card ? card.dataset.id : "none"));
     if (!card) return;
     var item = findCampaign(card.dataset.id);
+    rdbg("extclick:item=" + (item ? "yes" : "no"));
     if (item) writeReturnPending(item);
   }
   function initReturnPrompt() {
     var grid = $("#cardGrid");
+    rdbg("init:grid=" + !!grid);
     if (grid) {
       grid.addEventListener("click", function (e) {
+        rdbg("gridclick:defaultPrevented=" + e.defaultPrevented);
         if (e.defaultPrevented) return;
         noteCampaignExternalClick(e.target && e.target.closest ? e.target.closest("a[href]") : null);
       });
@@ -604,11 +618,12 @@
       });
     }
     document.addEventListener("visibilitychange", function () {
+      rdbg("vis:" + document.visibilityState);
       if (document.visibilityState === "hidden") lastAwayAt = Date.now();
       else maybeShowReturnPrompt();
     });
-    window.addEventListener("blur", function () { lastAwayAt = Date.now(); });
-    window.addEventListener("focus", maybeShowReturnPrompt);
+    window.addEventListener("blur", function () { rdbg("blur"); lastAwayAt = Date.now(); });
+    window.addEventListener("focus", function () { rdbg("focus"); maybeShowReturnPrompt(); });
     document.addEventListener("bletter-auth-success", function () {
       var p = returnPromptAfterAuth;
       returnPromptAfterAuth = null;
