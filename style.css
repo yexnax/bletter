@@ -2522,53 +2522,59 @@ html[data-lang="ja"] .ad-slot::before { content: "AD · 広告枠"; }
 .card-done-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .card-done:hover { border-color: var(--ink); color: var(--ink); background: #fff; }
 .card-done:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-/* 지원 완료 카드 — 썸네일 우상단 '블랙 모서리 접힘'(체크·글자 없음) · 카드는 은은하게 톤다운
-   - 접힌 면: #18181B 삼각형(::before) · 접힌 자국: 대각선 하이라이트+옅은 그림자(::after)
-   - 카드의 overflow:hidden 라운드 안에서 매끈하게 잘리고, hover/focus 시 다크 톤(#3F3F46)으로 반응 */
-.card-done.is-applied {
-  top: 0; right: 0; z-index: 4;
-  display: block;
-  width: 38px; height: 38px; max-width: none;
-  padding: 0; margin: 0; text-align: left;
-  border: 0; border-radius: 0;
-  background: transparent; color: transparent;
-  -webkit-backdrop-filter: none; backdrop-filter: none;
-  box-shadow: none;
-  overflow: visible;
-  white-space: normal;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: none;
-}
-.card-done.is-applied::before {
-  content: ""; position: absolute; inset: 0;
-  background: #18181B;
-  -webkit-clip-path: polygon(0 0, 100% 0, 100% 100%);
-  clip-path: polygon(0 0, 100% 0, 100% 100%);
-  transition: background .14s ease;
-}
-.card-done.is-applied::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  /* 45deg(좌하→우상) 기준 50%가 접힌 대각선 — 그 앞(이미지 쪽)은 옅은 그림자, 뒤(접힌 면)는 미세 하이라이트 */
-  background: linear-gradient(45deg,
-    rgba(24, 24, 27, 0) calc(50% - 9px),
-    rgba(24, 24, 27, .08) calc(50% - 4px),
-    rgba(24, 24, 27, .32) calc(50% - 1px),
-    rgba(24, 24, 27, .30) calc(50% + 0.5px),
-    rgba(255, 255, 255, .22) calc(50% + 1.5px),
-    rgba(255, 255, 255, .06) calc(50% + 4px),
-    rgba(255, 255, 255, 0) calc(50% + 10px));
-}
-.card-done.is-applied:hover, .card-done.is-applied:focus-visible {
-  background: transparent; color: transparent; border: 0; box-shadow: none; transform: none;
-}
-.card-done.is-applied:hover::before,
-.card-done.is-applied:focus-visible::before { background: #3F3F46; }
-.card-done.is-applied:focus-visible { outline: none; }
-.card-done.is-applied:focus-visible::before { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .72); }
-.card[data-applied="1"] { opacity: .72; transition: opacity .16s ease, box-shadow .2s ease, border-color .2s ease; }
+/* 지원 완료 카드 — 에디토리얼 흑백 톤다운 + 쿨그레이 + 하단 '지원 완료' (2026-12-24 1번 시안)
+   - 우상단 배지·모서리 접힘 없음: 사진 위 우상단은 깨끗하게 비운다(.card-done.is-applied는 숨김)
+   - 카드 전체는 선명한 흑백 톤 유지(opacity .96) · 썸네일에만 grayscale(88%) brightness(1.06)
+   - 버터옐로(#FFE875)는 미지원 카드 전용 — 지원 완료 카드는 D-day·금액·수익 확정 모두 쿨그레이 */
+.card-done.is-applied { display: none !important; }
+.card[data-applied="1"] { opacity: .96; transition: opacity .16s ease, box-shadow .2s ease, border-color .2s ease; }
 .card[data-applied="1"]:hover, .card[data-applied="1"]:focus-within { opacity: 1; }
-.card[data-applied="1"] .card-title a { color: var(--ink-2); }
+.card[data-applied="1"] .card-thumb img { filter: grayscale(88%) brightness(1.06); }
+.card[data-applied="1"] .card-thumb.img-fallback .thumb-fallback { filter: grayscale(100%); }
+
+/* 썸네일 배지 — 화이트/쿨그레이 */
+.card[data-applied="1"] .thumb-dday,
+.card[data-applied="1"] .thumb-dday.hot,
+.card[data-applied="1"] .thumb-dday.always {
+  background: rgba(255, 255, 255, .96); color: #71717A;
+}
+.card[data-applied="1"] .thumb-badge.thumb-reward:not(.thumb-source),
+.card[data-applied="1"][data-payback="1"] .thumb-badge.thumb-reward:not(.thumb-source) {
+  background: #F4F4F5; color: #71717A;
+  box-shadow: 0 2px 8px rgba(24, 24, 27, .10);
+}
+.card[data-applied="1"] .thumb-badge.thumb-reward.thumb-source {
+  background: rgba(255, 255, 255, .94); color: #71717A;
+}
+.card[data-applied="1"] .thumb-badge.thumb-payback {
+  background: #F4F4F5; color: #71717A; border-color: #E4E4E7;
+  box-shadow: 0 2px 8px rgba(24, 24, 27, .10);
+}
+
+/* 본문 — 차분한 그레이 */
+.card[data-applied="1"] .card-brand,
+.card[data-applied="1"] .card-channel,
+.card[data-applied="1"] .card-stat,
+.card[data-applied="1"] .card-id { color: #A1A1AA; }
+.card[data-applied="1"] .card-id:hover { color: #71717A; }
+.card[data-applied="1"] .card-title,
+.card[data-applied="1"] .card-title a { color: #71717A; }
+.card[data-applied="1"] .rk-tag.rk-paid,
+.card[data-applied="1"] .rk-tag.rk-offer,
+.card[data-applied="1"] .rk-tag.rk-gift { background: #F4F4F5; border-color: transparent; color: #71717A; }
+.card[data-applied="1"] .rk-tag.rk-payback { background: #F4F4F5; border-color: #E4E4E7; color: #71717A; }
+.card[data-applied="1"] .card-amount { color: #71717A; }
+
+/* 하단 CTA — '지원하기' 대신 쿨그레이 '지원 완료' 버튼(클릭 = 기록 취소, app.js 위임 핸들러) */
+.card[data-applied="1"] .card-apply {
+  background: #F4F4F5; border-color: transparent; color: #71717A;
+  cursor: pointer;
+}
+.card[data-applied="1"] .card-apply:hover,
+.card[data-applied="1"] .card-apply:focus-visible {
+  background: #E4E4E7; border-color: transparent; color: #52525B;
+}
+.card[data-applied="1"] .card-apply:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* 툴바 — 내 지원 내역 · 지원 완료 포함 토글 */
 .toolbar { flex-wrap: wrap; row-gap: 8px; }
@@ -2685,7 +2691,6 @@ a.applied-item-title:hover { text-decoration: underline; text-underline-offset: 
 
 @media (max-width: 720px) {
   .card-done { top: 8px; right: 8px; height: 23px; padding: 0 8px 0 6px; font-size: 10.5px; gap: 3px; }
-  .card-done.is-applied { width: 30px; height: 30px; }
   .applied-toggle { height: 30px; padding: 0 10px; font-size: 12px; border-radius: 9px; }
   .applied-open-btn { height: 26px; font-size: 11px; padding: 0 8px 0 10px; }
   .action-toast { bottom: 16px; font-size: 12px; }

@@ -1065,25 +1065,38 @@
     }
     if (item.offer) noteEl.title = item.offer;
 
+    // 지원 완료 기록이 있는 카드('지원 완료 포함' ON으로 다시 보임) — 흑백 톤다운 + 하단 '지원 완료' 전환
+    var rec = appliedApi() && appliedApi().get(item.id);
+
+    // 하단 CTA — 기본은 '지원하기'(원본 사이트 이동) / 지원 완료 카드는 쿨그레이 '지원 완료' 버튼(클릭 = 기록 취소)
     var applyEl = $(".card-apply", node);
-    if (item.url) {
+    if (rec) {
+      node.dataset.applied = "1";
+      applyEl.classList.add("is-applied");
+      applyEl.removeAttribute("href");
+      applyEl.removeAttribute("target");
+      applyEl.removeAttribute("rel");
+      applyEl.setAttribute("role", "button");
+      applyEl.setAttribute("tabindex", "0");
+      applyEl.textContent = "지원 완료";
+      applyEl.title = "지원 완료 기록 취소";
+      applyEl.setAttribute("aria-label", "지원 완료 기록 취소");
+    } else if (item.url) {
       applyEl.href = item.url;
       applyEl.setAttribute("aria-label", item.title + " 원본 사이트에서 지원하기");
     } else {
       applyEl.style.display = "none";
     }
 
-    // 카드 우상단 [지원 완료] — 로그인: 기록 후 목록에서 숨김 / 기록이 있으면 [기록 취소] 배지
+    // 카드 우상단 [지원 완료] — 로그인: 기록 후 목록에서 숨김 / 기록이 있으면 숨김(취소는 하단 '지원 완료' 버튼이 맡는다)
     var doneBtn = $(".card-done", node);
     if (doneBtn) {
-      var rec = appliedApi() && appliedApi().get(item.id);
       if (rec) {
-        node.dataset.applied = "1";
         doneBtn.classList.add("is-applied");
         doneBtn.setAttribute("aria-pressed", "true");
         doneBtn.title = "지원 완료 기록 취소";
         doneBtn.setAttribute("aria-label", "지원 완료 기록 취소");
-        doneBtn.innerHTML = ''; // 블랙 모서리 접힘 — 글자·체크 없이 모서리만(툴팁은 title/aria-label)
+        doneBtn.innerHTML = '';
       } else {
         doneBtn.setAttribute("aria-pressed", "false");
         doneBtn.title = "지원 완료로 기록하고 목록에서 숨기기";
@@ -1426,11 +1439,31 @@
           copyCampaignId(idBtn.dataset.copy || idBtn.textContent || "", idBtn);
           return;
         }
+        // 지원 완료 카드의 하단 '지원 완료' 버튼 — 외부 링크 이동 대신 기록 취소(.card-done과 같은 동작)
+        var appliedCta = e.target.closest ? e.target.closest("article.card[data-applied='1'] .card-apply") : null;
+        if (appliedCta) {
+          e.preventDefault();
+          e.stopPropagation();
+          var appliedCard = appliedCta.closest("article.card[data-id]");
+          if (!appliedCard) return;
+          handleCardDone(appliedCard.dataset.id);
+          return;
+        }
         var btn = e.target.closest ? e.target.closest(".card-done") : null;
         if (!btn) return;
         e.preventDefault();
         e.stopPropagation();
         var card = btn.closest("article.card[data-id]");
+        if (!card) return;
+        handleCardDone(card.dataset.id);
+      });
+      // 키보드(Enter·Space)로도 하단 '지원 완료' 버튼(role="button")을 누를 수 있게
+      cardGrid.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        var cta = e.target.closest ? e.target.closest("article.card[data-applied='1'] .card-apply") : null;
+        if (!cta) return;
+        e.preventDefault();
+        var card = cta.closest("article.card[data-id]");
         if (!card) return;
         handleCardDone(card.dataset.id);
       });
