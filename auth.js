@@ -515,6 +515,39 @@
   }
 
   /* ------------------------------ 마이페이지 '내 지원 내역' 렌더 ------------------------------ */
+  // 캠페인 번호 — campaign_id('reviewnote-1611856' · 'ddok-D-2612-0343' · 'brandazine-슬러그-60ca7993')에서
+  //   앞의 source- 를 떼고 짧은 번호만 '#1611856' 처럼 표시한다. (app.js 의 shortCampaignId 와 같은 규칙)
+  function shortCampaignId(id) {
+    var s = String(id == null ? "" : id).trim();
+    if (!s) return "";
+    var cut = s.indexOf("-");
+    var tail = (cut >= 0 && cut < s.length - 1) ? s.slice(cut + 1) : s;
+    if (tail.indexOf("-") !== -1) {
+      var parts = tail.split("-").filter(Boolean);
+      var last = parts[parts.length - 1] || tail;
+      if (/[^\u0000-\u007F]/.test(tail) || tail.length > 14) tail = last;
+    }
+    if (tail.length > 18) tail = tail.slice(tail.length - 12);
+    return "#" + tail;
+  }
+  function legacyCopyPlain(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed"; ta.style.top = "0"; ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+  function copyPlain(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return legacyCopyPlain(text); });
+    }
+    return Promise.resolve(legacyCopyPlain(text));
+  }
   function fmtDotDate(iso) {
     try {
       var d = new Date(iso);
@@ -547,6 +580,7 @@
     var reward = appliedRewardText(s);
     var date = fmtDotDate(row.created_at);
     var hidden = row.status !== "hidden";
+    var shortId = shortCampaignId(row.campaign_id);
     return (
       '<li class="applied-item" data-campaign="' + esc(row.campaign_id) + '">' +
         '<div class="applied-item-top">' +
@@ -557,6 +591,7 @@
         "</div>" +
         '<div class="applied-item-meta">' +
           '<span class="applied-item-site">' + esc(site) + "</span>" +
+          (shortId ? '<button type="button" class="applied-item-id" data-copy="' + esc(shortId) + '" title="캠페인 번호 복사" aria-label="캠페인 번호 복사">' + esc(shortId) + "</button>" : "") +
           (chText ? "<span>" + esc(chText) + "</span>" : "") +
           '<span class="applied-item-reward">' + esc(reward) + "</span>" +
         "</div>" +
@@ -620,6 +655,14 @@
     var root = overlay ? $("#accountApplied", overlay) : null;
     if (!root) return;
     root.addEventListener("click", function (e) {
+      var idBtn = e.target.closest ? e.target.closest(".applied-item-id") : null;
+      if (idBtn) {
+        var val = idBtn.getAttribute("data-copy") || idBtn.textContent || "";
+        copyPlain(val).then(function (ok) {
+          toast(ok ? "캠페인 번호를 복사했어요." : "자동 복사가 안 됐어요. 번호를 길게 눌러 복사해 주세요.");
+        });
+        return;
+      }
       var chip = e.target.closest ? e.target.closest(".applied-chip") : null;
       if (chip) {
         accountAppliedSite = chip.getAttribute("data-site") || "";

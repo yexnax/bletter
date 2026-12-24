@@ -354,6 +354,33 @@
     for (var i = 0; i < ALL.length; i++) if (String(ALL[i].id) === String(id)) return ALL[i];
     return null;
   }
+  // 캠페인 번호 — id('reviewnote-1611856' · 'ddok-D-2612-0343' · 'brandazine-브랜드-슬러그-60ca7993')에서
+  //   앞의 source- 를 떼고 사람이 읽기 쉬운 짧은 번호만 '#1611856' 처럼 보여 준다.
+  //   꼬리에 하이픈이 여러 개면: 한글 슬러그·너무 긴 슬러그는 마지막 토막(해시/번호)만, 짧은 코드형은 전체 유지.
+  function shortCampaignId(id) {
+    var s = String(id == null ? "" : id).trim();
+    if (!s) return "";
+    var cut = s.indexOf("-");
+    var tail = (cut >= 0 && cut < s.length - 1) ? s.slice(cut + 1) : s;
+    if (tail.indexOf("-") !== -1) {
+      var parts = tail.split("-").filter(Boolean);
+      var last = parts[parts.length - 1] || tail;
+      if (/[^\u0000-\u007F]/.test(tail) || tail.length > 14) tail = last;
+    }
+    if (tail.length > 18) tail = tail.slice(tail.length - 12);
+    return "#" + tail;
+  }
+  function copyCampaignId(text, btn) {
+    return copyTextToClipboard(text).then(function (ok) {
+      var A = window.BletterAuth;
+      if (ok) {
+        if (A && A.toast) A.toast("캠페인 번호를 복사했어요.");
+      } else if (A && A.toast) {
+        A.toast("자동 복사가 안 됐어요. 번호를 길게 눌러 복사해 주세요.");
+      }
+      return ok;
+    });
+  }
   function handleCardDone(id) {
     var A = window.BletterAuth;
     var ap = appliedApi();
@@ -950,13 +977,31 @@
     titleA.href = item.url;
     titleA.setAttribute("title", item.titleOriginal ? (item.title + " / " + item.titleOriginal) : item.title);
 
-    // 3줄: 모집 15명 · 신청 184명
+    // 3줄: 모집 15명 · 신청 184명 + 우측 구석 캠페인 번호(#1611856 · 클릭 시 복사)
     var statEl = $(".card-stat", node);
     var statParts = [];
     if (item.recruit != null) statParts.push("모집 " + fmt(item.recruit) + "명");
     if (item.applicants != null) statParts.push("신청 " + fmt(item.applicants) + "명");
-    if (statParts.length) { statEl.textContent = statParts.join(" · "); }
-    else { statEl.style.display = "none"; }
+    var statText = statParts.join(" · ");
+    var shortId = shortCampaignId(item.id);
+    statEl.innerHTML = "";
+    if (statText) {
+      var statSpan = document.createElement("span");
+      statSpan.className = "card-stat-text";
+      statSpan.textContent = statText;
+      statEl.appendChild(statSpan);
+    }
+    if (shortId) {
+      var idBtn = document.createElement("button");
+      idBtn.type = "button";
+      idBtn.className = "card-id";
+      idBtn.dataset.copy = shortId;
+      idBtn.textContent = shortId;
+      idBtn.title = "캠페인 번호 복사";
+      idBtn.setAttribute("aria-label", "캠페인 번호 복사");
+      statEl.appendChild(idBtn);
+    }
+    if (!statEl.children.length) statEl.style.display = "none";
 
     // 4줄(데스크톱): 수익은 ₩ 금액 하나로 · 제공형은 '제공형' 태그 + 지원하기 테두리 버튼
     //  결제 후 리뷰(페이백) 캠페인은 금액/태그 바로 앞에 다크 잉크 '페이백' 태그 — 금액 카드에서는 '수익 확정' 자리를 대신한다.
@@ -1346,6 +1391,13 @@
     var cardGrid = $("#cardGrid");
     if (cardGrid) {
       cardGrid.addEventListener("click", function (e) {
+        var idBtn = e.target.closest ? e.target.closest(".card-id") : null;
+        if (idBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          copyCampaignId(idBtn.dataset.copy || idBtn.textContent || "", idBtn);
+          return;
+        }
         var btn = e.target.closest ? e.target.closest(".card-done") : null;
         if (!btn) return;
         e.preventDefault();

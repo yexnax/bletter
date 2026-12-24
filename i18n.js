@@ -434,7 +434,10 @@
     ["다시 숨겼어요. 협업 목록에서 빠져요.", "Hidden again. It's removed from the campaigns list.", "已再次隐藏，从合作列表中移除。", "再び隠しました。コラボ一覧から外れます。"],
     ["다시 숨기지 못했어요. 잠시 후 다시 시도해 주세요.", "Couldn't hide again. Please try again shortly.", "无法再次隐藏，请稍后再试。", "再び隠せませんでした。しばらくしてからもう一度お試しください。"],
     ["기록을 삭제했어요. 협업 목록에 다시 보여요.", "Record deleted. It's back in the campaigns list.", "已删除记录，重新显示在合作列表中。", "記録を削除しました。コラボ一覧に再び表示されます。"],
-    ["기록을 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.", "Couldn't delete the record. Please try again shortly.", "无法删除记录，请稍后再试。", "記録を削除できませんでした。しばらくしてからもう一度お試しください。"]
+    ["기록을 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.", "Couldn't delete the record. Please try again shortly.", "无法删除记录，请稍后再试。", "記録を削除できませんでした。しばらくしてからもう一度お試しください。"],
+    ["캠페인 번호 복사", "Copy campaign no.", "复制活动编号", "キャンペーン番号をコピー"],
+    ["캠페인 번호를 복사했어요.", "Campaign number copied.", "已复制活动编号。", "キャンペーン番号をコピーしました。"],
+    ["자동 복사가 안 됐어요. 번호를 길게 눌러 복사해 주세요.", "Auto-copy didn't work. Press and hold the number to copy it.", "自动复制未成功，请长按编号复制。", "自動コピーできませんでした。番号を長押ししてコピーしてください。"]
   ];
 
   /* 채널 라벨(사전에 있는 값)을 값 그대로 찾을 때 쓰는 3개 언어 사전 */
