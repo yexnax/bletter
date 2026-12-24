@@ -496,6 +496,18 @@ python3 scripts/validate_data.py data/campaigns.json
 | DB 제약 | `point_ledger_signup_bonus_once_idx` (가입 웰컴 보너스 계정당 1회 unique partial index) · `point_ledger_referral_bonus_once_idx` (같은 상대 초대 보상 계정당 1회) · `ref_type`/`ref_id` 컬럼 `add column if not exists` — `supabase/migrations/2026-12-24_point_ledger_once_indexes.sql` |
 | 캐시 | 전 페이지 `?v=20261224-ledgerown1`, `sw.js` `bletter-v36` |
 
+### 2026-12-24 (4) 관리자 전용 대시보드 `bletter.kr/admin.html` (0원 · 모바일 최적화 · 비공개)
+
+| 항목 | 결과 |
+| --- | --- |
+| 페이지 | `admin.html` + `admin.js` — 폰(390px)에서 Supabase 대시보드 없이 가입자 명단·브랜드 신청서를 한눈에. 상단 요약 4개(`총 가입자` · `오늘 가입(KST)` · `협업 제안 ON` · `브랜드 신청서`) + 새로고침, 탭 2개(`가입자` · `브랜드 신청`) |
+| 가입자 탭 | 검색(닉네임·이메일·초대코드) + 최신순 카드. 닉네임·이메일·가입일(KST)·포인트·초대코드·`협업 제안 ON` 배지, 누르면 펼침 — 카테고리·지역·포트폴리오 링크·희망 원고료·마지막 로그인 |
+| 브랜드 신청 탭 | `brand_inquiries` 최신순 카드 — 브랜드명, 담당자·연락처·이메일, 제공 품목/원고료, 모집 인원·마감일, 희망 채널 칩, 캠페인 유형, 링크, 미션, 태그, 대표 썸네일 미리보기(있을 때), 접수일(KST) |
+| 비공개·가드 | `<meta name="robots" content="noindex, nofollow">`, 공개 헤더/푸터/`sitemap.xml`/`robots.txt`에 링크 없음. JS에 개인 이메일·비밀키 하드코딩 없음 — 비로그인 → “관리자 로그인” 카드(`BletterAuth.openAuthModal('login')`), 일반 회원 → “관리자 전용 페이지입니다.” + 홈으로 (데이터 호출 없음). 판정은 프로필 `role === 'admin'` + DB `is_admin()` 뿐 |
+| DB (`Supabase`) | `admin_list_members()` (SECURITY DEFINER · `set search_path = public, auth` · 첫 줄 `if not public.is_admin() then raise exception 'forbidden'; end if;` · auth.users+profiles+creator_brand_profiles LEFT JOIN 최신 가입순 14컬럼 · revoke public/anon → grant execute authenticated). `brand_inquiries`: 기존 anon INSERT 전용 정책 유지 + `brand_inquiries_select_admin`(for select to authenticated using is_admin()) + authenticated SELECT 권한. `creator_brand_profiles`: `creator_brand_profiles_select_admin` 추가 (기존 본인 정책 유지). `supabase/migrations/2026-12-24_admin_dashboard_rpc.sql` · `schema.sql` 16번 섹션 |
+| RLS 검증 | anon 키 HTTP: `GET brand_inquiries` 401 · `POST rpc/admin_list_members` 401 · `GET creator_brand_profiles` 401 (anon INSERT는 그대로 400 not-null까지 도달 = 정책 유지). 일반 회원(authenticated + member sub): `admin_list_members()` → `forbidden`, `brand_inquiries` 0행, `creator_brand_profiles` 0행. 관리자: `admin_list_members()` 2행(이메일·포인트·프로필 포함), 테스트 행 admin=1 / member=0 (트랜잭션 롤백, 데이터 무변경) |
+| 캐시 | 전 페이지 `?v=20261224-admin1`, `sw.js` `bletter-v37` — `admin.html`·`admin.js`는 서비스워커 캐시 제외(항상 네트워크 최신) |
+
 ---
 
 ## 10. 남은 일 / 다음 단계

@@ -7,7 +7,7 @@
    ========================================================= */
 "use strict";
 
-var VERSION = "bletter-v36";
+var VERSION = "bletter-v37";
 var SHELL_CACHE = VERSION + "-shell";
 var PAGE_CACHE = VERSION + "-pages";
 var DATA_CACHE = VERSION + "-data";
@@ -227,6 +227,8 @@ self.addEventListener("fetch", function (event) {
   if (url.origin !== self.location.origin) return;
   // 서비스 워커 파일 자체는 항상 네트워크에서 갱신
   if (url.pathname === "/sw.js") return;
+  // 관리자 페이지·스크립트는 캐시하지 않고 항상 네트워크 최신본 (비공개 · 최신 데이터)
+  if (/\/admin\.(html|js)$/.test(url.pathname)) return;
   // Range 요청(동영상 등)은 통과
   if (request.headers.get("range")) return;
 

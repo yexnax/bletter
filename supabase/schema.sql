@@ -1148,4 +1148,51 @@ create trigger creator_brand_profiles_set_updated_at
   before update on public.creator_brand_profiles
   for each row execute function public.set_updated_at();
 
+-- ---------------------------------------------------------------
+-- 16. 관리자 대시보드 (bletter.kr/admin.html) — 2026-12-24 additive
+--   · 권한 판정은 public.is_admin() (= profiles.role = 'admin', 실서버 기존 함수)만 사용
+--   · admin_list_members() : SECURITY DEFINER · 첫 줄 is_admin() 가드 → 아니면 'forbidden'
+--     auth.users + profiles + creator_brand_profiles LEFT JOIN · 최신 가입순
+--     revoke all from public, anon → grant execute to authenticated
+--   · brand_inquiries : 관리자만 SELECT (brand_inquiries_select_admin · authenticated SELECT 권한 추가)
+--     기존 anon INSERT 전용 정책은 그대로 — anon·일반 회원 SELECT는 차단
+--   · creator_brand_profiles : 관리자 SELECT 정책 추가 (기존 본인 정책 유지)
+--   ※ 실제 적용 파일: supabase/migrations/2026-12-24_admin_dashboard_rpc.sql
+-- ---------------------------------------------------------------
+create or replace function public.admin_list_members()
+returns table (
+  user_id uuid, email text, nickname text, role text, points_balance integer,
+  referral_code text, referred_by uuid, created_at timestamptz, last_sign_in_at timestamptz,
+  accept_brand_proposals boolean, categories text[], regions text[], portfolio_urls text[], rate_range text
+)
+language plpgsql stable security definer set search_path = public, auth
+as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  return query
+  select u.id, u.email::text, p.nickname, coalesce(p.role, 'member'), coalesce(p.points, 0),
+         p.referral_code, p.referred_by, coalesce(p.created_at, u.created_at), u.last_sign_in_at,
+         coalesce(c.accept_brand_proposals, false), coalesce(c.categories, '{}'::text[]),
+         coalesce(c.regions, '{}'::text[]), coalesce(c.portfolio_urls, '{}'::text[]),
+         coalesce(c.rate_range, '')
+  from auth.users u
+  left join public.profiles p on p.id = u.id
+  left join public.creator_brand_profiles c on c.user_id = u.id
+  order by coalesce(p.created_at, u.created_at) desc nulls last;
+end;
+$$;
+revoke all on function public.admin_list_members() from public;
+revoke all on function public.admin_list_members() from anon;
+grant execute on function public.admin_list_members() to authenticated;
+grant execute on function public.admin_list_members() to service_role;
+
+drop policy if exists "brand_inquiries_select_admin" on public.brand_inquiries;
+create policy "brand_inquiries_select_admin" on public.brand_inquiries
+  for select to authenticated using (public.is_admin());
+grant select on public.brand_inquiries to authenticated;
+
+drop policy if exists "creator_brand_profiles_select_admin" on public.creator_brand_profiles;
+create policy "creator_brand_profiles_select_admin" on public.creator_brand_profiles
+  for select to authenticated using (public.is_admin());
+
 -- 끝.
