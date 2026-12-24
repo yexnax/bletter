@@ -508,6 +508,20 @@ python3 scripts/validate_data.py data/campaigns.json
 | RLS 검증 | anon 키 HTTP: `GET brand_inquiries` 401 · `POST rpc/admin_list_members` 401 · `GET creator_brand_profiles` 401 (anon INSERT는 그대로 400 not-null까지 도달 = 정책 유지). 일반 회원(authenticated + member sub): `admin_list_members()` → `forbidden`, `brand_inquiries` 0행, `creator_brand_profiles` 0행. 관리자: `admin_list_members()` 2행(이메일·포인트·프로필 포함), 테스트 행 admin=1 / member=0 (트랜잭션 롤백, 데이터 무변경) |
 | 캐시 | 전 페이지 `?v=20261224-admin1`, `sw.js` `bletter-v37` — `admin.html`·`admin.js`는 서비스워커 캐시 제외(항상 네트워크 최신) |
 
+### 2026-12-24 (5) 관리자 콘솔 전체 운영 기능 확장 + 페이지 맵 + 우사기 집 테마
+
+| 항목 | 결과 |
+| --- | --- |
+| 페이지 | `admin.html` + `admin.js` — 우사기 집처럼 포근한 **크림·버터 파스텔 테마**(크림/아이보리 바탕 + 버터·피치 도트 그라데이션 · 18~22px 둥근 카드 · 파스텔 배지 · 이모지 아이콘 · 다크 브라운 텍스트). 요약 6칸(모바일 2×3: `총 가입자`·`오늘 가입(KST)`·`협업 제안 ON`·`미처리 신청서`·`신고 대기`·`라운지 글`) + 새로고침, 탭 5개(`가입자`·`브랜드 신청`·`라운지·신고`·`포인트 내역`·`페이지 맵`) |
+| 가입자 탭 | 필터 칩(`전체`·`협업 제안 ON`·`관리자`) + 검색(닉네임·이메일·초대코드) + **CSV 내보내기**(현재 필터·검색 결과, UTF-8 BOM, 수식 인젝션 가드) + 펼침 상세에 **포인트 수동 지급/차감 `±P` + 사유** → `admin_adjust_points(target_user_id, delta, reason)` |
+| 브랜드 신청 탭 | 상태별 필터 칩(`새 신청`·`답변함`·`진행 중`·`완료`·`보류`) + 상태 드롭다운·한 줄 메모 저장(`admin_update_brand_inquiry`) + 담당자 `tel:` / `mailto:` 바로가기 버튼 + 썸네일 클릭 확대 모달(ESC·배경 클릭 닫기) |
+| 라운지·신고 탭 | **신고 접수**(대상 글 제목·카테고리·신고 사유·`대기`/`처리완료`·신고 시각 + `처리 완료`/`대기로 되돌리기` → `admin_resolve_report`, `대상 글 숨김`/`해제` → `admin_set_post_visibility`) + **최근 라운지 글**(카테고리 필터 `전체`·`동행·촬영`·`교환·쉐어`·`라운지 톡` + 숨김/복구 토글 · 실제 `lounge_posts.status` `open/closed/hidden/deleted` 기준) |
+| 포인트 내역 탭 | 전 회원 최신 100건 `point_ledger` — 닉네임·이메일·사유 라벨·메모·금액(±색상)·잔액·시각(KST) (`admin_list_ledger(p_limit default 100)`). `auth.js loadLedger()` 본인 원장 필터는 무변경 |
+| 페이지 맵 탭 | 실제 저장소 기준 **26개 페이지** 카드 그리드(각 카드: 이모지·이름·한 줄 설명·경로·`열기 ↗`·`주소 복사`). 그룹 4개 — 크리에이터 서비스 7(`/`·`lounge.html`·`guide.html`·`about.html`·`privacy.html`·`terms.html`·`admin.html`), 비즈니스·광고주 7(`business.bletter.kr/`·`#about`·`#pricing`·`#process`·`#policy`·`#register`·`robots.txt`), 정책·기술·데이터 6(`robots.txt`·`sitemap.xml`·`ads.txt`·`data/campaigns.json`·`manifest.json`·`sw.js`), 운영·관리 도구 6(관리자 콘솔·Supabase 대시보드·SQL Editor·GitHub bletter/business 저장소·Actions). 없는 주소 없음(`manifest.webmanifest` 대신 실제 `manifest.json`) |
+| DB (`Supabase`) | `supabase/migrations/2026-12-24_admin_console_full.sql` 적용 완료 · `schema.sql` 6·17번 섹션 동기화. `brand_inquiries`: `status` CHECK(`new`/`replied`/`active`/`done`/`hold`)·`admin_memo`·`updated_at`(+trigger). `lounge_reports`: `status`(`pending`/`resolved`)·`resolved_at`·`resolved_by`·index. 신규 RPC 5종(`admin_adjust_points`·`admin_update_brand_inquiry`·`admin_list_ledger`·`admin_set_post_visibility`·`admin_resolve_report`) 모두 `SECURITY DEFINER` · 첫 줄 `if not public.is_admin() then raise exception 'forbidden'; end if;` · revoke public/anon → grant authenticated(service_role). 실서버에 남아 있던 미사용 구버전 `admin_adjust_points(p_user,p_amount,p_memo)→integer`는 drop 후 재정의 |
+| RLS·로직 검증 | anon HTTP: 신규 RPC 5종 모두 **401 permission denied**, `brand_inquiries`·`lounge_reports` GET **401**. 일반 회원(authenticated + member sub): RPC 5종 모두 `forbidden`, `brand_inquiries` 0행·남의 `lounge_reports` 0행·남의 `point_ledger` 0행. 관리자(트랜잭션 롤백): `+10P`→잔액 2100·원장 1행, `-5000P`→`insufficient_points`, `0`→`delta_must_not_be_zero`, 상태 저장(active+memo)·잘못된 상태(`invalid_status`), `admin_list_ledger` 9행, 글 숨김→`hidden`→복구→`open`, 신고 처리→`resolved` 확인. 롤백 후 실데이터 무변경(가입자 2·신고 0·글 0·원장 7·포인트 2500/2100) |
+| 캐시 | `admin.html`·`admin.js` `?v=20261224-admin2`, `sw.js` `bletter-v38` — `admin.html`·`admin.js`는 서비스워커 캐시 제외 유지 |
+
 ---
 
 ## 10. 남은 일 / 다음 단계

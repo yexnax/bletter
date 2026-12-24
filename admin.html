@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>관리자 — 브레터</title>
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="theme-color" content="#FFFBF3">
   <meta name="referrer" content="same-origin">
   <link rel="icon" type="image/svg+xml" href="./icons/bletter-icon.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
@@ -14,89 +14,264 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="./style.css?v=20261224-admin1">
+  <link rel="stylesheet" href="./style.css?v=20261224-admin2">
   <style>
-    /* 관리자 전용 (bletter.kr/admin.html) — 기존 화이트/차콜/버터옐로 토큰 재활용, 최소 스타일 */
-    body.adm-body { background: var(--bg); }
-    .adm-top { position: sticky; top: 0; z-index: 40; background: rgba(255,255,255,.95); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+    /* =========================================================
+       관리자 콘솔 (bletter.kr/admin.html) — 우사기 집처럼 포근한 크림·버터 파스텔 테마
+       · 크림/아이보리 바탕 + 연한 버터·피치 도트·그라데이션
+       · 둥글둥글 18~22px 카드 · 보드라운 그림자 · 따뜻한 테두리
+       · 모바일 390px 터치 친화 · 가로 오버플로 0
+       ========================================================= */
+    body.adm-body {
+      --adm-bg: #FFFBF3;
+      --adm-cream: #FFF5E3;
+      --adm-butter: #FFE985;
+      --adm-butter-soft: #FFF5C8;
+      --adm-peach: #FFE0CC;
+      --adm-peach-soft: #FFF1E7;
+      --adm-mint: #D8F3E3;
+      --adm-mint-soft: #EDFAF3;
+      --adm-lav: #E7DFFF;
+      --adm-lav-soft: #F4F0FF;
+      --adm-sky: #DCEBFF;
+      --adm-ink: #3A2A20;
+      --adm-ink-2: #5C4738;
+      --adm-muted: #9C8676;
+      --adm-line: #F1E1CC;
+      --adm-card-line: #F5E8D8;
+      --adm-shadow-sm: 0 4px 14px rgba(150, 105, 60, .08);
+      --adm-shadow: 0 12px 30px rgba(150, 105, 60, .12);
+      background-color: var(--adm-bg);
+      background-image:
+        radial-gradient(circle at 8% 0%, rgba(255, 233, 133, .42), transparent 32%),
+        radial-gradient(circle at 94% 4%, rgba(255, 208, 180, .38), transparent 28%),
+        radial-gradient(circle at 50% 100%, rgba(200, 240, 220, .32), transparent 40%),
+        radial-gradient(rgba(255, 190, 110, .20) 1.4px, transparent 1.6px);
+      background-size: auto, auto, auto, 22px 22px;
+      background-attachment: fixed;
+      background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+      color: var(--adm-ink);
+      min-height: 100vh;
+      font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    body.adm-body * { -webkit-tap-highlight-color: transparent; }
+
+    .adm-top { position: sticky; top: 0; z-index: 40; background: rgba(255, 249, 238, .92); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-bottom: 1px solid var(--adm-line); }
     .adm-top-in { max-width: 1040px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .adm-brand { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-en); font-weight: 700; font-size: 19px; letter-spacing: .04em; white-space: nowrap; }
-    .adm-brand-tag { font-family: var(--font); font-size: 11px; font-weight: 700; letter-spacing: 0; padding: 3px 8px; border-radius: 999px; background: var(--butter-200); color: var(--ink); }
+    .adm-brand { display: inline-flex; align-items: center; gap: 5px; font-family: "Space Grotesk", var(--font-en, sans-serif); font-weight: 700; font-size: 19px; letter-spacing: .03em; white-space: nowrap; color: var(--adm-ink); text-decoration: none; }
+    .adm-brand-emoji { font-size: 20px; }
+    .adm-brand-tag { font-family: "Pretendard Variable", Pretendard, sans-serif; font-size: 11px; font-weight: 800; letter-spacing: 0; padding: 4px 9px; border-radius: 999px; background: var(--adm-butter); color: var(--adm-ink); }
     .adm-nav { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .adm-wrap { max-width: 1040px; margin: 0 auto; padding: 18px 16px 64px; }
+
+    .adm-wrap { max-width: 1040px; margin: 0 auto; padding: 18px 16px 76px; }
     .adm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-    .adm-h1 { font-size: 20px; font-weight: 800; letter-spacing: -.02em; line-height: 1.3; }
-    .adm-sub { margin-top: 2px; font-size: 12px; color: var(--muted); }
-    .adm-refresh { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--ink); background: var(--ink); color: #fff; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+    .adm-h1 { font-size: 21px; font-weight: 800; letter-spacing: -.02em; line-height: 1.3; color: var(--adm-ink); }
+    .adm-sub { margin-top: 3px; font-size: 12px; color: var(--adm-muted); }
+    .adm-refresh { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 14px; border-radius: 999px; border: 1.5px solid #EBCB63; background: var(--adm-butter); color: var(--adm-ink); font-size: 12.5px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 10px rgba(242, 207, 99, .3); }
+    .adm-refresh:active { transform: scale(.98); }
     .adm-refresh:disabled { opacity: .55; cursor: default; }
-    .adm-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
-    .adm-stat { background: #fff; border: 1px solid var(--card-line); border-radius: 12px; padding: 12px 12px 11px; min-width: 0; }
-    .adm-stat-label { font-size: 11.5px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .adm-stat-num { margin-top: 4px; font-family: var(--font-en); font-size: 24px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; }
-    .adm-stat-num small { font-family: var(--font); font-size: 11px; font-weight: 600; color: var(--muted); margin-left: 2px; }
-    .adm-tabs { display: flex; gap: 8px; margin-bottom: 10px; }
-    .adm-tab { flex: 1 1 0; min-width: 0; height: 40px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 13px; font-weight: 700; color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
-    .adm-tab[aria-selected="true"] { background: var(--butter-200); border-color: var(--ink); color: var(--ink); }
-    .adm-tab-count { font-family: var(--font-en); font-size: 12px; font-weight: 700; opacity: .72; }
+
+    /* ---------- 요약 6칸 ---------- */
+    .adm-summary { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .adm-stat { position: relative; background: #fff; border: 1px solid var(--adm-card-line); border-radius: 18px; padding: 11px 11px 11px; min-width: 0; box-shadow: var(--adm-shadow-sm); overflow: hidden; }
+    .adm-stat::after { content: ""; position: absolute; right: -16px; top: -16px; width: 48px; height: 48px; border-radius: 50%; background: var(--adm-tint, var(--adm-butter-soft)); opacity: .6; pointer-events: none; }
+    .adm-stat-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .adm-stat-ico { width: 27px; height: 27px; flex: none; border-radius: 10px; display: grid; place-items: center; font-size: 15px; background: var(--adm-tint, var(--adm-butter-soft)); }
+    .adm-stat-label { font-size: 11.5px; color: var(--adm-ink-2); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .adm-stat-num { position: relative; z-index: 1; margin-top: 7px; font-family: "Space Grotesk", var(--font-en, sans-serif); font-size: 23px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; color: var(--adm-ink); }
+    .adm-stat-num small { font-family: "Pretendard Variable", Pretendard, sans-serif; font-size: 11px; font-weight: 700; color: var(--adm-muted); margin-left: 3px; }
+    .adm-tint-butter { --adm-tint: var(--adm-butter-soft); }
+    .adm-tint-mint { --adm-tint: var(--adm-mint); }
+    .adm-tint-peach { --adm-tint: var(--adm-peach); }
+    .adm-tint-sky { --adm-tint: var(--adm-sky); }
+    .adm-tint-lav { --adm-tint: var(--adm-lav); }
+
+    /* ---------- 탭 ---------- */
+    .adm-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .adm-tab { flex: 1 1 auto; min-width: 112px; height: 42px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--adm-line); background: #fff; font-size: 12.5px; font-weight: 800; color: var(--adm-ink-2); display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; box-shadow: 0 2px 6px rgba(150, 105, 60, .05); }
+    .adm-tab:active { transform: scale(.98); }
+    .adm-tab[aria-selected="true"] { background: var(--adm-butter); border-color: #EBCB63; color: var(--adm-ink); box-shadow: 0 4px 12px rgba(242, 207, 99, .34); }
+    .adm-tab-count { font-family: "Space Grotesk", var(--font-en, sans-serif); font-size: 11.5px; font-weight: 700; opacity: .72; }
+
+    /* ---------- 검색·필터·툴바 ---------- */
+    .adm-filter { margin-bottom: 8px; }
+    .adm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .adm-fchip { display: inline-flex; align-items: center; gap: 4px; height: 33px; padding: 0 11px; border-radius: 999px; border: 1.5px solid var(--adm-line); background: #fff; font-size: 12px; font-weight: 700; color: var(--adm-ink-2); white-space: nowrap; }
+    .adm-fchip b { font-family: "Space Grotesk", var(--font-en, sans-serif); font-size: 11.5px; font-weight: 700; opacity: .7; }
+    .adm-fchip[aria-pressed="true"] { background: var(--adm-butter-soft); border-color: #E9C95F; color: var(--adm-ink); }
     .adm-search-wrap { margin-bottom: 8px; }
-    .adm-search { width: 100%; height: 42px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: #fff; font-size: 14px; }
-    .adm-search:focus { outline: none; border-color: var(--ink); }
-    .adm-list-meta { font-size: 11.5px; color: var(--muted); margin: 0 2px 8px; }
-    .adm-card { background: #fff; border: 1px solid var(--card-line); border-radius: 12px; margin-bottom: 9px; overflow: hidden; min-width: 0; }
-    details.adm-card > summary { list-style: none; cursor: pointer; padding: 12px 14px; display: flex; gap: 8px; align-items: flex-start; }
+    .adm-search { width: 100%; height: 44px; padding: 0 14px; border-radius: 14px; border: 1.5px solid var(--adm-line); background: #fff; font-size: 14px; color: var(--adm-ink); }
+    .adm-search:focus { outline: none; border-color: #E9C95F; box-shadow: 0 0 0 3px rgba(255, 233, 133, .42); }
+    .adm-search::placeholder { color: #B6A292; }
+    .adm-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 9px; }
+    .adm-list-meta { font-size: 11.5px; color: var(--adm-muted); margin: 0 2px 9px; line-height: 1.45; }
+    .adm-toolbar .adm-list-meta { margin: 0; }
+    .adm-csv-btn { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1.5px solid #B8E6CE; background: var(--adm-mint-soft); color: #1F5A3C; font-size: 12px; font-weight: 800; white-space: nowrap; }
+    .adm-csv-btn:active { transform: scale(.98); }
+
+    /* ---------- 카드 ---------- */
+    .adm-card { background: #fff; border: 1px solid var(--adm-card-line); border-radius: 20px; margin-bottom: 10px; overflow: hidden; min-width: 0; box-shadow: var(--adm-shadow-sm); }
+    details.adm-card > summary { list-style: none; cursor: pointer; padding: 13px 14px; display: flex; gap: 8px; align-items: flex-start; }
     details.adm-card > summary::-webkit-details-marker { display: none; }
-    details.adm-card > summary:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 12px; }
+    details.adm-card > summary:focus-visible { outline: 2px solid #E9C95F; outline-offset: -3px; border-radius: 20px; }
     .adm-main { flex: 1 1 auto; min-width: 0; }
-    .adm-head-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; }
-    .adm-name { font-size: 15px; font-weight: 800; letter-spacing: -.01em; overflow-wrap: anywhere; }
-    .adm-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1; white-space: nowrap; }
-    .adm-badge-on { background: var(--butter-200); color: var(--ink); }
-    .adm-badge-dark { background: var(--ink); color: #fff; }
-    .adm-badge-muted { background: var(--bg-soft); color: var(--muted); border: 1px solid var(--line); }
-    .adm-email { margin-top: 3px; font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; word-break: break-all; }
-    .adm-meta { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11.5px; color: var(--muted); }
-    .adm-meta b { color: var(--ink); font-weight: 700; }
-    .adm-caret { flex: none; margin-top: 2px; width: 20px; height: 20px; display: grid; place-items: center; color: var(--muted); font-size: 12px; transition: transform .15s; }
+    .adm-head-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; min-width: 0; }
+    .adm-name { font-size: 15px; font-weight: 800; letter-spacing: -.01em; color: var(--adm-ink); overflow-wrap: anywhere; }
+    .adm-badge { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; line-height: 1; white-space: nowrap; }
+    .adm-badge-on { background: var(--adm-butter); color: #5A4100; border: 1px solid #EED477; }
+    .adm-badge-dark { background: #4A3527; color: #FFF6E4; }
+    .adm-badge-butter { background: var(--adm-butter-soft); color: #6B4E05; border: 1px solid #F0DA92; }
+    .adm-badge-mint { background: var(--adm-mint); color: #1F5A3C; border: 1px solid #B8E6CE; }
+    .adm-badge-peach { background: var(--adm-peach); color: #7A3B1D; border: 1px solid #F6C6A8; }
+    .adm-badge-lav { background: var(--adm-lav); color: #4A3A8A; border: 1px solid #CFC2FA; }
+    .adm-badge-sky { background: var(--adm-sky); color: #2A4E7A; border: 1px solid #BFD9FB; }
+    .adm-badge-muted { background: #F6F0E8; color: #8A7666; border: 1px solid var(--adm-line); }
+    .adm-email { margin-top: 3px; font-size: 12.5px; color: var(--adm-ink-2); overflow-wrap: anywhere; word-break: break-all; }
+    .adm-meta { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 11.5px; color: var(--adm-muted); }
+    .adm-meta b { color: var(--adm-ink); font-weight: 700; }
+    .adm-caret { flex: none; margin-top: 2px; width: 22px; height: 22px; display: grid; place-items: center; color: #B49A83; font-size: 12px; transition: transform .15s; background: var(--adm-cream); border-radius: 50%; }
     details[open] .adm-caret { transform: rotate(180deg); }
-    .adm-detail { padding: 10px 14px 13px; border-top: 1px dashed var(--line); }
+    .adm-detail { padding: 11px 14px 14px; border-top: 1.5px dashed var(--adm-line); background: linear-gradient(#FFFDF8, #fff); }
     .adm-kv { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 7px 10px; font-size: 12.5px; }
-    .adm-kv dt { color: var(--muted); font-weight: 600; margin: 0; }
-    .adm-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
-    .adm-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-    .adm-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--bg-soft); border: 1px solid var(--line-soft); font-size: 11px; font-weight: 600; color: var(--ink-2); max-width: 100%; }
-    .adm-link { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; word-break: break-all; }
-    .adm-brand-card { padding: 12px 14px 13px; }
-    .adm-thumb-link { display: block; margin-bottom: 9px; width: fit-content; max-width: 100%; }
-    .adm-thumb { width: 100%; max-width: 320px; max-height: 190px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-soft); }
-    .adm-brand-detail { padding-top: 10px; margin-top: 10px; border-top: 1px dashed var(--line); }
-    .adm-error { margin-bottom: 10px; padding: 10px 12px; border-radius: 10px; background: #FEF2F2; border: 1px solid #FECACA; color: #991B1B; font-size: 12.5px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .adm-error button { flex: none; border: 1px solid #FCA5A5; background: #fff; border-radius: 999px; padding: 4px 10px; font-size: 11.5px; font-weight: 700; color: #991B1B; }
-    .adm-empty { padding: 26px 16px; text-align: center; color: var(--muted); font-size: 13px; background: #fff; border: 1px dashed var(--line-strong); border-radius: 12px; }
-    .adm-guard { max-width: 420px; margin: 9vh auto 0; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 30px 22px 26px; text-align: center; box-shadow: var(--shadow-sm); }
-    .adm-guard-icon { width: 46px; height: 46px; margin: 0 auto 12px; border-radius: 14px; display: grid; place-items: center; background: var(--butter-100); border: 1px solid var(--butter-300); font-size: 20px; }
-    .adm-guard h2 { font-size: 18px; font-weight: 800; letter-spacing: -.02em; line-height: 1.35; }
-    .adm-guard p { margin-top: 8px; font-size: 13px; color: var(--muted); line-height: 1.55; }
-    .adm-btn { margin-top: 16px; display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 22px; border-radius: 999px; border: 1px solid var(--ink); background: var(--ink); color: #fff; font-size: 14px; font-weight: 700; }
-    .adm-btn-ghost { background: #fff; color: var(--ink); }
-    .adm-spinner { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--ink); animation: admSpin .7s linear infinite; }
+    .adm-kv dt { color: var(--adm-muted); font-weight: 700; margin: 0; }
+    .adm-kv dd { margin: 0; min-width: 0; color: var(--adm-ink); overflow-wrap: anywhere; word-break: break-word; }
+    .adm-chip { display: inline-flex; align-items: center; height: 23px; padding: 0 8px; border-radius: 999px; background: var(--adm-cream); border: 1px solid var(--adm-line); font-size: 11px; font-weight: 600; color: var(--adm-ink-2); max-width: 100%; overflow-wrap: anywhere; }
+    .adm-link { color: #5A3E2B; text-decoration: underline; text-underline-offset: 3px; word-break: break-all; }
+
+    /* ---------- 브랜드 카드 ---------- */
+    .adm-brand-card { padding: 13px 14px 14px; }
+    .adm-thumb-btn { position: relative; display: block; width: 100%; max-width: 340px; padding: 0; border: 1.5px solid var(--adm-line); border-radius: 14px; overflow: hidden; background: var(--adm-cream); margin-bottom: 10px; cursor: zoom-in; }
+    .adm-thumb { display: block; width: 100%; max-height: 190px; object-fit: cover; }
+    .adm-thumb-zoom { position: absolute; right: 8px; bottom: 8px; padding: 3px 9px; border-radius: 999px; background: rgba(58, 42, 32, .78); color: #FFF6E4; font-size: 10.5px; font-weight: 700; }
+    .adm-brand-detail { padding-top: 11px; margin-top: 10px; border-top: 1.5px dashed var(--adm-line); }
+    .adm-contact-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .adm-contact-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; text-decoration: none; overflow-wrap: anywhere; max-width: 100%; }
+    .adm-contact-tel { background: var(--adm-mint); color: #1F5A3C; border: 1px solid #B8E6CE; }
+    .adm-contact-mail { background: var(--adm-sky); color: #2A4E7A; border: 1px solid #BFD9FB; }
+
+    /* ---------- 입력·미니 버튼·포인트 조정 폼 ---------- */
+    .adm-input { height: 38px; padding: 0 10px; border-radius: 10px; border: 1.5px solid var(--adm-line); background: #fff; font-size: 12.5px; color: var(--adm-ink); min-width: 0; }
+    .adm-input:focus { outline: none; border-color: #E9C95F; box-shadow: 0 0 0 3px rgba(255, 233, 133, .38); }
+    .adm-mini-btn { flex: none; height: 38px; padding: 0 14px; border-radius: 10px; border: none; background: #4A3527; color: #FFF6E4; font-size: 12.5px; font-weight: 800; white-space: nowrap; }
+    .adm-mini-btn:active { transform: scale(.98); }
+    .adm-mini-btn:disabled { opacity: .55; }
+    .adm-pt-form { margin-top: 12px; padding: 11px 11px 10px; border-radius: 14px; background: var(--adm-butter-soft); border: 1px solid #F0DE9F; }
+    .adm-pt-title { font-size: 12.5px; font-weight: 800; color: var(--adm-ink); margin-bottom: 7px; }
+    .adm-pt-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .adm-pt-delta { flex: 0 0 106px; width: 106px; text-align: right; font-family: "Space Grotesk", var(--font-en, sans-serif); }
+    .adm-pt-reason { flex: 1 1 130px; }
+    .adm-hint { margin-top: 6px; font-size: 11px; color: var(--adm-ink-2); line-height: 1.45; }
+    .adm-form-msg { margin-top: 6px; font-size: 11.5px; font-weight: 700; overflow-wrap: anywhere; }
+    .adm-form-msg:empty { display: none; }
+    .adm-msg-ok { color: #1F6B43; }
+    .adm-msg-err { color: #B43A2E; }
+    .adm-brand-form { margin-top: 12px; padding: 11px; border-radius: 14px; background: var(--adm-peach-soft); border: 1px solid #F6D8C3; }
+    .adm-brand-form-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .adm-brand-status { flex: 0 0 112px; padding-right: 4px; }
+    .adm-brand-memo { flex: 1 1 130px; }
+
+    /* ---------- 신고·라운지·포인트 ---------- */
+    .adm-subhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; margin: 16px 2px 8px; }
+    .adm-subhead-first { margin-top: 2px; }
+    .adm-subtitle { font-size: 15px; font-weight: 800; letter-spacing: -.01em; color: var(--adm-ink); margin: 0; }
+    .adm-submeta { font-size: 11.5px; color: var(--adm-muted); }
+    .adm-reason { margin-top: 9px; padding: 9px 11px; border-radius: 12px; background: #FFFBF4; border: 1px dashed var(--adm-line); font-size: 12.5px; color: var(--adm-ink); line-height: 1.5; overflow-wrap: anywhere; }
+    .adm-reason b { display: block; font-size: 10.5px; color: var(--adm-muted); margin-bottom: 2px; letter-spacing: .02em; }
+    .adm-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .adm-act-btn { height: 34px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 800; border: 1.5px solid; white-space: nowrap; }
+    .adm-act-btn:active { transform: scale(.98); }
+    .adm-act-btn:disabled { opacity: .55; }
+    .adm-act-done { border-color: #9AD9BC; background: var(--adm-mint-soft); color: #1F5A3C; }
+    .adm-act-hide { border-color: #F2BFA4; background: var(--adm-peach-soft); color: #7A3B1D; }
+    .adm-act-show { border-color: #E7CE6B; background: var(--adm-butter-soft); color: #5A4100; }
+    .adm-report-card, .adm-post-card { padding: 13px 14px 13px; }
+    .adm-ledger-card { padding: 12px 14px; }
+    .adm-ledger-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .adm-ledger-who { min-width: 0; }
+    .adm-ledger-amt { flex: none; font-family: "Space Grotesk", var(--font-en, sans-serif); font-size: 16px; font-weight: 700; white-space: nowrap; }
+    .adm-amt-plus { color: #1F6B43; }
+    .adm-amt-minus { color: #B43A2E; }
+    .adm-ledger-meta { margin-top: 7px; }
+    .adm-ledger-memo { color: var(--adm-ink-2); overflow-wrap: anywhere; }
+    .adm-ledger-bal { color: var(--adm-ink); font-weight: 700; }
+
+    /* ---------- 페이지 맵 ---------- */
+    .adm-mapgroup { margin-bottom: 18px; }
+    .adm-mapgroup-head { display: flex; align-items: center; gap: 9px; margin-bottom: 9px; }
+    .adm-mapgroup-emoji { width: 38px; height: 38px; border-radius: 13px; display: grid; place-items: center; font-size: 20px; background: var(--group-tint, var(--adm-butter-soft)); border: 1px solid rgba(120, 84, 50, .06); flex: none; }
+    .adm-mapgroup-title { font-size: 15px; font-weight: 800; margin: 0; color: var(--adm-ink); }
+    .adm-mapgroup-sub { font-size: 11.5px; color: var(--adm-muted); margin: 2px 0 0; }
+    .adm-tone-butter { --group-tint: var(--adm-butter-soft); }
+    .adm-tone-peach { --group-tint: var(--adm-peach); }
+    .adm-tone-mint { --group-tint: var(--adm-mint); }
+    .adm-tone-lav { --group-tint: var(--adm-lav); }
+    .adm-mapgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .adm-mapcard { background: #fff; border: 1px solid var(--adm-card-line); border-radius: 18px; padding: 12px 12px 11px; display: flex; flex-direction: column; gap: 6px; min-width: 0; box-shadow: var(--adm-shadow-sm); }
+    .adm-mapcard-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .adm-mapcard-emoji { font-size: 16px; flex: none; }
+    .adm-mapcard-name { font-size: 13.5px; font-weight: 800; letter-spacing: -.01em; color: var(--adm-ink); overflow-wrap: anywhere; }
+    .adm-mapcard-desc { font-size: 11.5px; color: var(--adm-ink-2); line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
+    .adm-mapcard-path { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; color: #7A6352; background: var(--adm-cream); border: 1px solid var(--adm-line); border-radius: 8px; padding: 4px 7px; overflow-wrap: anywhere; word-break: break-all; }
+    .adm-mapcard-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+    .adm-mapbtn { height: 33px; padding: 0 13px; border-radius: 999px; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; border: 1.5px solid transparent; cursor: pointer; }
+    .adm-mapbtn:active { transform: scale(.98); }
+    .adm-mapbtn-open { background: #4A3527; color: #FFF6E4; }
+    .adm-mapbtn-copy { background: #fff; color: var(--adm-ink); border-color: var(--adm-line); }
+
+    /* ---------- 오류·빈 상태·가드 ---------- */
+    .adm-error { margin-bottom: 10px; padding: 10px 12px; border-radius: 14px; background: #FFF1EC; border: 1px solid #F9C7B8; color: #8E2F20; font-size: 12.5px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .adm-error[hidden] { display: none; }
+    .adm-error button { flex: none; border: 1px solid #F2AD9B; background: #fff; border-radius: 999px; padding: 5px 11px; font-size: 11.5px; font-weight: 800; color: #8E2F20; }
+    .adm-empty { padding: 26px 16px; text-align: center; color: var(--adm-muted); font-size: 13px; background: #FFFDF8; border: 1.5px dashed var(--adm-line); border-radius: 18px; line-height: 1.55; }
+    .adm-guard { max-width: 430px; margin: 8vh auto 0; background: #fff; border: 1px solid var(--adm-card-line); border-radius: 24px; padding: 30px 22px 26px; text-align: center; box-shadow: var(--adm-shadow); }
+    .adm-guard[hidden] { display: none; }
+    .adm-guard-icon { width: 54px; height: 54px; margin: 0 auto 12px; border-radius: 18px; display: grid; place-items: center; background: var(--adm-butter-soft); border: 1.5px solid #F0DE9F; font-size: 24px; }
+    .adm-guard h2 { font-size: 18px; font-weight: 800; letter-spacing: -.02em; line-height: 1.35; color: var(--adm-ink); }
+    .adm-guard p { margin-top: 8px; font-size: 13px; color: var(--adm-ink-2); line-height: 1.6; }
+    .adm-btn { margin-top: 16px; display: inline-flex; align-items: center; justify-content: center; height: 46px; padding: 0 24px; border-radius: 999px; border: 1.5px solid #EBCB63; background: var(--adm-butter); color: var(--adm-ink); font-size: 14px; font-weight: 800; text-decoration: none; box-shadow: 0 6px 14px rgba(242, 207, 99, .32); }
+    .adm-btn-ghost { background: #fff; border-color: var(--adm-line); box-shadow: none; color: var(--adm-ink-2); }
+    .adm-spinner { display: inline-block; width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid var(--adm-line); border-top-color: #E9C95F; animation: admSpin .7s linear infinite; }
     @keyframes admSpin { to { transform: rotate(360deg); } }
+
+    /* ---------- 모달·토스트 ---------- */
+    .adm-modal { position: fixed; inset: 0; z-index: 70; background: rgba(58, 42, 32, .72); display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .adm-modal[hidden] { display: none; }
+    .adm-modal-card { width: 100%; max-width: 560px; max-height: 92vh; overflow: auto; background: #fff; border-radius: 20px; border: 1px solid var(--adm-line); box-shadow: 0 24px 60px rgba(40, 25, 15, .4); }
+    .adm-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 13px 9px; border-bottom: 1px solid var(--adm-line); position: sticky; top: 0; background: #fff; }
+    .adm-modal-title { font-size: 13.5px; font-weight: 800; min-width: 0; overflow-wrap: anywhere; color: var(--adm-ink); }
+    .adm-modal-close { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid var(--adm-line); background: var(--adm-cream); font-size: 16px; font-weight: 800; color: var(--adm-ink); line-height: 1; }
+    .adm-modal-img { display: block; width: 100%; height: auto; max-height: 76vh; object-fit: contain; background: var(--adm-cream); }
+    body.adm-modal-open { overflow: hidden; }
+    .adm-toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); z-index: 90; max-width: calc(100% - 28px); padding: 10px 16px; border-radius: 999px; background: #4A3527; color: #FFF6E4; font-size: 12.5px; font-weight: 700; box-shadow: 0 10px 26px rgba(40, 25, 15, .28); opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; text-align: center; overflow-wrap: anywhere; }
+    .adm-toast.adm-toast-show { opacity: 1; transform: translate(-50%, 0); }
+
+    @media (min-width: 721px) and (max-width: 920px) {
+      .adm-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
     @media (max-width: 720px) {
-      .adm-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .adm-stat-num { font-size: 22px; }
-      .adm-wrap { padding: 14px 14px 56px; }
+      .adm-wrap { padding: 14px 14px 64px; }
       .adm-top-in { padding: 9px 14px; }
-      .adm-kv { grid-template-columns: 68px minmax(0, 1fr); }
+      .adm-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+      .adm-stat { border-radius: 16px; padding: 10px 10px 10px; }
+      .adm-stat-num { font-size: 21px; }
+      .adm-tabs { gap: 7px; }
+      .adm-tab { flex: 1 1 calc(50% - 4px); min-width: 0; height: 40px; font-size: 12px; padding: 0 8px; }
+      .adm-kv { grid-template-columns: 66px minmax(0, 1fr); }
+      .adm-mapgrid { grid-template-columns: 1fr; }
+      .adm-h1 { font-size: 19px; }
     }
   </style>
-  <script src="./config.js?v=20261224-admin1" defer></script>
+  <script src="./config.js?v=20261224-admin2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script src="./auth.js?v=20261224-admin1" defer></script>
-  <script src="./admin.js?v=20261224-admin1" defer></script>
+  <script src="./auth.js?v=20261224-admin2" defer></script>
+  <script src="./admin.js?v=20261224-admin2" defer></script>
 </head>
 <body class="adm-body">
   <header class="adm-top">
     <div class="adm-top-in">
-      <a class="adm-brand" href="./" aria-label="브레터 홈">Bletter <span class="adm-brand-tag">관리자</span></a>
+      <a class="adm-brand" href="./" aria-label="브레터 홈">
+        <span class="adm-brand-emoji" aria-hidden="true">🐰</span>Bletter <span class="adm-brand-tag">관리자</span>
+      </a>
       <nav class="header-nav adm-nav" aria-label="관리자 계정"></nav>
     </div>
   </header>
@@ -107,13 +282,13 @@
       <div class="adm-guard" id="guardLoading">
         <div class="adm-guard-icon"><span class="adm-spinner" aria-hidden="true"></span></div>
         <h2>관리자 권한 확인 중…</h2>
-        <p>잠시만 기다려 주세요.</p>
+        <p>잠시만 기다려 주세요 🐰</p>
       </div>
 
       <div class="adm-guard" id="guardLogin" hidden>
-        <div class="adm-guard-icon" aria-hidden="true">🔒</div>
+        <div class="adm-guard-icon" aria-hidden="true">🔐</div>
         <h2>관리자 로그인</h2>
-        <p>관리자 계정으로 로그인하면 가입자 명단과 브랜드 신청서를 이 화면에서 바로 확인할 수 있어요.</p>
+        <p>관리자 계정으로 로그인하면 가입자·브랜드 신청·라운지 신고·포인트 내역·페이지 맵까지 이 화면에서 한 번에 볼 수 있어요.</p>
         <button type="button" class="adm-btn" id="guardLoginBtn">관리자 로그인</button>
       </div>
 
@@ -141,50 +316,134 @@
       </div>
 
       <section class="adm-summary" aria-label="요약">
-        <div class="adm-stat">
-          <div class="adm-stat-label">총 가입자</div>
+        <div class="adm-stat adm-tint-butter">
+          <div class="adm-stat-top">
+            <span class="adm-stat-ico" aria-hidden="true">🐰</span>
+            <span class="adm-stat-label">총 가입자</span>
+          </div>
           <div class="adm-stat-num" id="statTotal">–</div>
         </div>
-        <div class="adm-stat">
-          <div class="adm-stat-label">오늘 가입 (KST)</div>
+        <div class="adm-stat adm-tint-mint">
+          <div class="adm-stat-top">
+            <span class="adm-stat-ico" aria-hidden="true">🌱</span>
+            <span class="adm-stat-label">오늘 가입 (KST)</span>
+          </div>
           <div class="adm-stat-num" id="statToday">–</div>
         </div>
-        <div class="adm-stat">
-          <div class="adm-stat-label">협업 제안 ON</div>
+        <div class="adm-stat adm-tint-peach">
+          <div class="adm-stat-top">
+            <span class="adm-stat-ico" aria-hidden="true">💌</span>
+            <span class="adm-stat-label">협업 제안 ON</span>
+          </div>
           <div class="adm-stat-num" id="statOn">–</div>
         </div>
-        <div class="adm-stat">
-          <div class="adm-stat-label">브랜드 신청서</div>
-          <div class="adm-stat-num" id="statBrands">–</div>
+        <div class="adm-stat adm-tint-butter">
+          <div class="adm-stat-top">
+            <span class="adm-stat-ico" aria-hidden="true">📮</span>
+            <span class="adm-stat-label">미처리 신청서</span>
+          </div>
+          <div class="adm-stat-num" id="statPendingBrands">–</div>
+        </div>
+        <div class="adm-stat adm-tint-peach">
+          <div class="adm-stat-top">
+            <span class="adm-stat-ico" aria-hidden="true">🚩</span>
+            <span class="adm-stat-label">신고 대기</span>
+          </div>
+          <div class="adm-stat-num" id="statPendingReports">–</div>
+        </div>
+        <div class="adm-stat adm-tint-sky">
+          <div class="adm-stat-top">
+            <span class="adm-stat-ico" aria-hidden="true">🍃</span>
+            <span class="adm-stat-label">라운지 글</span>
+          </div>
+          <div class="adm-stat-num" id="statPosts">–</div>
         </div>
       </section>
 
-      <div class="adm-tabs" role="tablist" aria-label="관리자 목록">
+      <div class="adm-tabs" role="tablist" aria-label="관리자 메뉴">
         <button type="button" class="adm-tab" id="tabMembers" role="tab" aria-selected="true" aria-controls="admPanelMembers" data-tab="members">
-          가입자 <span class="adm-tab-count" id="tabMembersCount">0</span>
+          🐰 가입자 <span class="adm-tab-count" id="tabMembersCount">0</span>
         </button>
         <button type="button" class="adm-tab" id="tabBrands" role="tab" aria-selected="false" aria-controls="admPanelBrands" data-tab="brands">
-          브랜드 신청 <span class="adm-tab-count" id="tabBrandsCount">0</span>
+          📮 브랜드 신청 <span class="adm-tab-count" id="tabBrandsCount">0</span>
+        </button>
+        <button type="button" class="adm-tab" id="tabLounge" role="tab" aria-selected="false" aria-controls="admPanelLounge" data-tab="lounge">
+          🍃 라운지·신고 <span class="adm-tab-count" id="tabLoungeCount">0</span>
+        </button>
+        <button type="button" class="adm-tab" id="tabLedger" role="tab" aria-selected="false" aria-controls="admPanelLedger" data-tab="ledger">
+          🪙 포인트 내역 <span class="adm-tab-count" id="tabLedgerCount">0</span>
+        </button>
+        <button type="button" class="adm-tab" id="tabMap" role="tab" aria-selected="false" aria-controls="admPanelMap" data-tab="map">
+          🗺️ 페이지 맵 <span class="adm-tab-count" id="tabMapCount">0</span>
         </button>
       </div>
 
+      <!-- 가입자 -->
       <section id="admPanelMembers" role="tabpanel" aria-labelledby="tabMembers">
+        <div class="adm-chips adm-filter" id="memberFilterChips" role="group" aria-label="가입자 필터"></div>
         <div class="adm-search-wrap">
-          <input type="search" class="adm-search" id="admSearch" placeholder="닉네임 · 이메일 · 초대코드 검색" aria-label="가입자 검색" autocomplete="off" enterkeyhint="search">
+          <input type="search" class="adm-search" id="admSearch" placeholder="🔍 닉네임 · 이메일 · 초대코드 검색" aria-label="가입자 검색" autocomplete="off" enterkeyhint="search">
         </div>
-        <p class="adm-list-meta" id="admMembersMeta">최신 가입순</p>
+        <div class="adm-toolbar">
+          <p class="adm-list-meta" id="admMembersMeta">최신 가입순</p>
+          <button type="button" class="adm-csv-btn" id="admCsvBtn">⬇ CSV 내보내기</button>
+        </div>
         <div id="admMemberList"></div>
       </section>
 
+      <!-- 브랜드 신청 -->
       <section id="admPanelBrands" role="tabpanel" aria-labelledby="tabBrands" hidden>
+        <div class="adm-chips adm-filter" id="brandFilterChips" role="group" aria-label="브랜드 신청 상태 필터"></div>
         <p class="adm-list-meta" id="admBrandsMeta">최신 접수순 · business.bletter.kr</p>
         <div id="admBrandList"></div>
+      </section>
+
+      <!-- 라운지·신고 -->
+      <section id="admPanelLounge" role="tabpanel" aria-labelledby="tabLounge" hidden>
+        <div class="adm-subhead adm-subhead-first">
+          <h2 class="adm-subtitle">🚩 신고 접수</h2>
+          <span class="adm-submeta" id="admReportsMeta"></span>
+        </div>
+        <div id="admReportList"></div>
+
+        <div class="adm-subhead">
+          <h2 class="adm-subtitle">🍃 최근 라운지 글</h2>
+          <span class="adm-submeta" id="admPostsMeta"></span>
+        </div>
+        <div class="adm-chips adm-filter" id="postFilterChips" role="group" aria-label="라운지 글 카테고리 필터"></div>
+        <div id="admPostList"></div>
+      </section>
+
+      <!-- 포인트 내역 -->
+      <section id="admPanelLedger" role="tabpanel" aria-labelledby="tabLedger" hidden>
+        <p class="adm-list-meta" id="admLedgerMeta">전 회원 최근 포인트 내역 · 최신 100건</p>
+        <div id="admLedgerList"></div>
+      </section>
+
+      <!-- 페이지 맵 -->
+      <section id="admPanelMap" role="tabpanel" aria-labelledby="tabMap" hidden>
+        <p class="adm-list-meta" id="admMapMeta">브레터 관련 전체 페이지</p>
+        <div id="admMapList"></div>
       </section>
     </section>
   </main>
 
+  <!-- 이미지 확대 모달 -->
+  <div class="adm-modal" id="admModal" hidden>
+    <div class="adm-modal-card" role="dialog" aria-modal="true" aria-labelledby="admModalTitle">
+      <div class="adm-modal-head">
+        <strong class="adm-modal-title" id="admModalTitle">미리보기</strong>
+        <button type="button" class="adm-modal-close" id="admModalClose" aria-label="닫기">✕</button>
+      </div>
+      <img class="adm-modal-img" id="admModalImg" alt="확대 이미지">
+    </div>
+  </div>
+
+  <!-- 토스트 -->
+  <div class="adm-toast" id="admToast" role="status" aria-live="polite"></div>
+
   <noscript>
-    <p style="max-width:1040px;margin:24px auto;padding:0 16px;font-size:13px;color:#71717A;">관리자 페이지는 JavaScript가 필요합니다. 브라우저에서 JavaScript를 허용해 주세요.</p>
+    <p style="max-width:1040px;margin:24px auto;padding:0 16px;font-size:13px;color:#7A6352;">관리자 페이지는 JavaScript가 필요합니다. 브라우저에서 JavaScript를 허용해 주세요.</p>
   </noscript>
 </body>
 </html>

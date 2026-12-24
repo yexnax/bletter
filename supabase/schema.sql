@@ -461,9 +461,19 @@ create table if not exists public.lounge_reports (
   post_id     uuid not null references public.lounge_posts(id) on delete cascade,
   reporter_id uuid not null references public.profiles(id) on delete cascade,
   reason      text not null check (char_length(reason) between 2 and 300),
+  status      text not null default 'pending' check (status in ('pending','resolved')),
+  resolved_at timestamptz,
+  resolved_by uuid references public.profiles(id) on delete set null,
   created_at  timestamptz not null default now(),
   unique (post_id, reporter_id)
 );
+-- 2026-12-24 additive — 신고 처리 상태 (관리자 콘솔 · 17번 섹션)
+alter table public.lounge_reports add column if not exists status text not null default 'pending';
+alter table public.lounge_reports add column if not exists resolved_at timestamptz;
+alter table public.lounge_reports add column if not exists resolved_by uuid
+  references public.profiles(id) on delete set null;
+create index if not exists lounge_reports_status_created_idx
+  on public.lounge_reports (status, created_at desc);
 
 alter table public.lounge_reports enable row level security;
 
@@ -474,6 +484,11 @@ create policy "lounge_reports_insert_own" on public.lounge_reports
 drop policy if exists "lounge_reports_select_own" on public.lounge_reports;
 create policy "lounge_reports_select_own" on public.lounge_reports
   for select to authenticated using (reporter_id = auth.uid());
+
+-- 관리자 콘솔: 관리자는 모든 신고 열람 가능 (실서버 기존 정책과 동일)
+drop policy if exists "lounge_reports_select_own_or_admin" on public.lounge_reports;
+create policy "lounge_reports_select_own_or_admin" on public.lounge_reports
+  for select to authenticated using (reporter_id = auth.uid() or public.is_admin());
 
 -- ---------------------------------------------------------------
 -- 7. chat_rooms — 1:1 채팅방 (라운지 글 · 광고주 business.bletter.kr 문의 공용)
@@ -1194,5 +1209,190 @@ grant select on public.brand_inquiries to authenticated;
 drop policy if exists "creator_brand_profiles_select_admin" on public.creator_brand_profiles;
 create policy "creator_brand_profiles_select_admin" on public.creator_brand_profiles
   for select to authenticated using (public.is_admin());
+
+-- ---------------------------------------------------------------
+-- 17. 관리자 콘솔 전체 운영 기능 확장 (bletter.kr/admin.html) — 2026-12-24 additive
+--   · brand_inquiries : admin_memo · updated_at · status CHECK ('new','replied','active','done','hold')
+--   · lounge_reports  : status('pending','resolved') · resolved_at · resolved_by (6번 섹션에도 반영)
+--   · 신규 RPC 5종 — 모두 SECURITY DEFINER · 첫 줄 is_admin() → 'forbidden'
+--     admin_adjust_points(target_user_id, delta, reason) / admin_update_brand_inquiry(inquiry_id, new_status, memo)
+--     admin_list_ledger(p_limit) / admin_set_post_visibility(p_post_id, p_hidden) / admin_resolve_report(p_report_id, p_resolved)
+--   ※ 실제 적용 파일: supabase/migrations/2026-12-24_admin_console_full.sql
+-- ---------------------------------------------------------------
+alter table public.brand_inquiries add column if not exists admin_memo text not null default '';
+alter table public.brand_inquiries add column if not exists updated_at timestamptz not null default now();
+alter table public.brand_inquiries alter column status set default 'new';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conname = 'brand_inquiries_status_check'
+       and conrelid = 'public.brand_inquiries'::regclass
+  ) then
+    alter table public.brand_inquiries
+      add constraint brand_inquiries_status_check
+      check (status in ('new', 'replied', 'active', 'done', 'hold'));
+  end if;
+end $$;
+
+drop trigger if exists brand_inquiries_set_updated_at on public.brand_inquiries;
+create trigger brand_inquiries_set_updated_at
+  before update on public.brand_inquiries
+  for each row execute function public.set_updated_at();
+
+create or replace function public.admin_adjust_points(
+  target_user_id uuid,
+  delta integer,
+  reason text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_reason text := trim(coalesce(reason, ''));
+  v_balance integer;
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  if target_user_id is null then raise exception 'target_user_required'; end if;
+  if delta is null or delta = 0 then raise exception 'delta_must_not_be_zero'; end if;
+  if abs(delta) > 1000000 then raise exception 'delta_out_of_range'; end if;
+  if char_length(v_reason) < 1 then raise exception 'reason_required'; end if;
+  if char_length(v_reason) > 200 then raise exception 'reason_too_long'; end if;
+
+  v_balance := public._ledger_apply(
+    target_user_id,
+    delta,
+    case when delta > 0 then 'admin_grant' else 'admin_adjust' end,
+    'admin',
+    auth.uid()::text,
+    v_reason
+  );
+
+  return jsonb_build_object('ok', true, 'user_id', target_user_id, 'delta', delta, 'points_balance', v_balance);
+end;
+$$;
+revoke all on function public.admin_adjust_points(uuid, integer, text) from public;
+revoke all on function public.admin_adjust_points(uuid, integer, text) from anon;
+grant execute on function public.admin_adjust_points(uuid, integer, text) to authenticated;
+grant execute on function public.admin_adjust_points(uuid, integer, text) to service_role;
+
+create or replace function public.admin_update_brand_inquiry(
+  inquiry_id uuid,
+  new_status text,
+  memo text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_status text := lower(trim(coalesce(new_status, '')));
+  v_memo   text := coalesce(memo, '');
+  v_row    public.brand_inquiries%rowtype;
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+  if v_status not in ('new', 'replied', 'active', 'done', 'hold') then raise exception 'invalid_status'; end if;
+  if char_length(v_memo) > 500 then raise exception 'memo_too_long'; end if;
+
+  update public.brand_inquiries
+     set status = v_status, admin_memo = v_memo, updated_at = now()
+   where id = inquiry_id
+  returning * into v_row;
+  if not found then raise exception 'inquiry_not_found'; end if;
+
+  return jsonb_build_object('ok', true, 'id', v_row.id, 'status', v_row.status, 'admin_memo', v_row.admin_memo, 'updated_at', v_row.updated_at);
+end;
+$$;
+revoke all on function public.admin_update_brand_inquiry(uuid, text, text) from public;
+revoke all on function public.admin_update_brand_inquiry(uuid, text, text) from anon;
+grant execute on function public.admin_update_brand_inquiry(uuid, text, text) to authenticated;
+grant execute on function public.admin_update_brand_inquiry(uuid, text, text) to service_role;
+
+create or replace function public.admin_list_ledger(p_limit integer default 100)
+returns table (
+  id bigint, user_id uuid, nickname text, email text, amount integer, balance_after integer,
+  reason text, memo text, ref_type text, ref_id text, created_at timestamptz
+)
+language plpgsql
+stable
+security definer
+set search_path = public, auth
+as $$
+declare
+  v_limit integer := least(greatest(coalesce(p_limit, 100), 1), 500);
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+
+  return query
+  select l.id, l.user_id, p.nickname, u.email::text, l.amount, l.balance_after, l.reason, l.memo, l.ref_type, l.ref_id, l.created_at
+  from public.point_ledger l
+  left join public.profiles p on p.id = l.user_id
+  left join auth.users u on u.id = l.user_id
+  order by l.created_at desc, l.id desc
+  limit v_limit;
+end;
+$$;
+revoke all on function public.admin_list_ledger(integer) from public;
+revoke all on function public.admin_list_ledger(integer) from anon;
+grant execute on function public.admin_list_ledger(integer) to authenticated;
+grant execute on function public.admin_list_ledger(integer) to service_role;
+
+create or replace function public.admin_set_post_visibility(p_post_id uuid, p_hidden boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_old text;
+  v_new text := case when coalesce(p_hidden, false) then 'hidden' else 'open' end;
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+
+  select status into v_old from public.lounge_posts where id = p_post_id for update;
+  if not found then raise exception 'post_not_found'; end if;
+  if v_old = v_new then
+    return jsonb_build_object('ok', true, 'post_id', p_post_id, 'status', v_old, 'unchanged', true);
+  end if;
+
+  update public.lounge_posts set status = v_new, updated_at = now() where id = p_post_id;
+  return jsonb_build_object('ok', true, 'post_id', p_post_id, 'previous_status', v_old, 'status', v_new, 'unchanged', false);
+end;
+$$;
+revoke all on function public.admin_set_post_visibility(uuid, boolean) from public;
+revoke all on function public.admin_set_post_visibility(uuid, boolean) from anon;
+grant execute on function public.admin_set_post_visibility(uuid, boolean) to authenticated;
+grant execute on function public.admin_set_post_visibility(uuid, boolean) to service_role;
+
+create or replace function public.admin_resolve_report(p_report_id bigint, p_resolved boolean default true)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.lounge_reports%rowtype;
+begin
+  if not public.is_admin() then raise exception 'forbidden'; end if;
+
+  update public.lounge_reports
+     set status = case when coalesce(p_resolved, true) then 'resolved' else 'pending' end,
+         resolved_at = case when coalesce(p_resolved, true) then now() else null end,
+         resolved_by = case when coalesce(p_resolved, true) then auth.uid() else null end
+   where id = p_report_id
+  returning * into v_row;
+  if not found then raise exception 'report_not_found'; end if;
+
+  return jsonb_build_object('ok', true, 'report_id', v_row.id, 'status', v_row.status, 'resolved_at', v_row.resolved_at);
+end;
+$$;
+revoke all on function public.admin_resolve_report(bigint, boolean) from public;
+revoke all on function public.admin_resolve_report(bigint, boolean) from anon;
+grant execute on function public.admin_resolve_report(bigint, boolean) to authenticated;
+grant execute on function public.admin_resolve_report(bigint, boolean) to service_role;
 
 -- 끝.
