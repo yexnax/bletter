@@ -2525,18 +2525,25 @@ html[data-lang="ja"] .ad-slot::before { content: "AD · 広告枠"; }
 /* 지원 완료 카드 — 썸네일 우상단 모서리 책갈피(리본) 배지 · 카드는 은은하게 톤다운 */
 .card-done.is-applied {
   top: 0; right: 0; z-index: 4;
-  display: block; width: 27px; height: 78px; max-width: none;
-  padding: 10px 0 0; text-align: center;
+  /* 세로 리본 — flex로 글자를 정확히 중앙 정렬(기존 vertical-rl 버튼이 오른쪽에 붙고 space+4글자가 V컷에 잘리던 문제 수정) */
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 30px; height: 98px; max-width: none;
+  padding: 0 0 12px; text-align: center;
   border: 0; border-radius: 0;
   background: var(--ink); color: var(--butter-200);
   box-shadow: 0 6px 14px rgba(24, 24, 27, .22);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 8px), 0 100%);
-  writing-mode: vertical-rl; text-orientation: upright;
-  font-size: 11px; font-weight: 800; letter-spacing: .08em; line-height: 1;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 10px), 0 100%);
+  writing-mode: horizontal-tb;
+  font-size: 11px; font-weight: 800; letter-spacing: 0; line-height: 1;
   white-space: nowrap; overflow: visible;
   transition: background .14s, color .14s;
 }
-.card-done.is-applied .card-done-label { overflow: visible; text-overflow: clip; }
+.card-done.is-applied .card-done-label {
+  display: block; overflow: visible; text-overflow: clip;
+  /* mixed: 한·중·일 글자는 세로로 upright, 영문(Applied·Undo record)은 자연스럽게 회전 */
+  writing-mode: vertical-rl; text-orientation: mixed;
+  font-size: 11px; font-weight: 800; letter-spacing: .06em; line-height: 1;
+}
 .card-done.is-applied .card-done-label-hover { display: none; }
 .card-done.is-applied:hover, .card-done.is-applied:focus-visible {
   background: var(--butter-200); color: var(--ink); border: 0; transform: none; box-shadow: 0 6px 14px rgba(24, 24, 27, .22);
@@ -2544,7 +2551,7 @@ html[data-lang="ja"] .ad-slot::before { content: "AD · 広告枠"; }
 .card-done.is-applied:hover .card-done-label-default,
 .card-done.is-applied:focus-visible .card-done-label-default { display: none; }
 .card-done.is-applied:hover .card-done-label-hover,
-.card-done.is-applied:focus-visible .card-done-label-hover { display: inline; }
+.card-done.is-applied:focus-visible .card-done-label-hover { display: block; }
 .card-done.is-applied:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
 .card[data-applied="1"] { opacity: .72; transition: opacity .16s ease, box-shadow .2s ease, border-color .2s ease; }
 .card[data-applied="1"]:hover, .card[data-applied="1"]:focus-within { opacity: 1; }
@@ -2665,7 +2672,8 @@ a.applied-item-title:hover { text-decoration: underline; text-underline-offset: 
 
 @media (max-width: 720px) {
   .card-done { top: 8px; right: 8px; height: 23px; padding: 0 8px 0 6px; font-size: 10.5px; gap: 3px; }
-  .card-done.is-applied { width: 23px; height: 68px; padding: 8px 0 0; font-size: 10px; letter-spacing: .06em; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 7px), 0 100%); }
+  .card-done.is-applied { width: 26px; height: 88px; padding: 0 0 10px; font-size: 10px; letter-spacing: 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 9px), 0 100%); }
+  .card-done.is-applied .card-done-label { font-size: 10px; letter-spacing: .04em; }
   .applied-toggle { height: 30px; padding: 0 10px; font-size: 12px; border-radius: 9px; }
   .applied-open-btn { height: 26px; font-size: 11px; padding: 0 8px 0 10px; }
   .action-toast { bottom: 16px; font-size: 12px; }
