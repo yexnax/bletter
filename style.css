@@ -2522,37 +2522,50 @@ html[data-lang="ja"] .ad-slot::before { content: "AD · 広告枠"; }
 .card-done-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .card-done:hover { border-color: var(--ink); color: var(--ink); background: #fff; }
 .card-done:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-/* 지원 완료 카드 — 썸네일 우상단 모서리 책갈피(리본) 배지 · 카드는 은은하게 톤다운 */
+/* 지원 완료 카드 — 썸네일 우상단 '블랙 모서리 접힘'(체크·글자 없음) · 카드는 은은하게 톤다운
+   - 접힌 면: #18181B 삼각형(::before) · 접힌 자국: 대각선 하이라이트+옅은 그림자(::after)
+   - 카드의 overflow:hidden 라운드 안에서 매끈하게 잘리고, hover/focus 시 다크 톤(#3F3F46)으로 반응 */
 .card-done.is-applied {
   top: 0; right: 0; z-index: 4;
-  /* 세로 리본 — flex로 글자를 정확히 중앙 정렬(기존 vertical-rl 버튼이 오른쪽에 붙고 space+4글자가 V컷에 잘리던 문제 수정) */
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  width: 30px; height: 106px; max-width: none;
-  padding: 0 0 12px; text-align: center;
+  display: block;
+  width: 38px; height: 38px; max-width: none;
+  padding: 0; margin: 0; text-align: left;
   border: 0; border-radius: 0;
-  background: var(--ink); color: var(--butter-200);
-  box-shadow: 0 6px 14px rgba(24, 24, 27, .22);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 10px), 0 100%);
-  writing-mode: horizontal-tb;
-  font-size: 11px; font-weight: 800; letter-spacing: 0; line-height: 1;
-  white-space: nowrap; overflow: visible;
-  transition: background .14s, color .14s;
+  background: transparent; color: transparent;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: none;
+  overflow: visible;
+  white-space: normal;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: none;
 }
-.card-done.is-applied .card-done-label {
-  display: block; overflow: visible; text-overflow: clip;
-  /* mixed: 한·중·일 글자는 세로로 upright, 영문(Applied·Undo record)은 자연스럽게 회전 */
-  writing-mode: vertical-rl; text-orientation: mixed;
-  font-size: 11px; font-weight: 800; letter-spacing: .06em; line-height: 1;
+.card-done.is-applied::before {
+  content: ""; position: absolute; inset: 0;
+  background: #18181B;
+  -webkit-clip-path: polygon(0 0, 100% 0, 100% 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  transition: background .14s ease;
 }
-.card-done.is-applied .card-done-label-hover { display: none; }
+.card-done.is-applied::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  /* 45deg(좌하→우상) 기준 50%가 접힌 대각선 — 그 앞(이미지 쪽)은 옅은 그림자, 뒤(접힌 면)는 미세 하이라이트 */
+  background: linear-gradient(45deg,
+    rgba(24, 24, 27, 0) calc(50% - 9px),
+    rgba(24, 24, 27, .08) calc(50% - 4px),
+    rgba(24, 24, 27, .32) calc(50% - 1px),
+    rgba(24, 24, 27, .30) calc(50% + 0.5px),
+    rgba(255, 255, 255, .22) calc(50% + 1.5px),
+    rgba(255, 255, 255, .06) calc(50% + 4px),
+    rgba(255, 255, 255, 0) calc(50% + 10px));
+}
 .card-done.is-applied:hover, .card-done.is-applied:focus-visible {
-  background: var(--butter-200); color: var(--ink); border: 0; transform: none; box-shadow: 0 6px 14px rgba(24, 24, 27, .22);
+  background: transparent; color: transparent; border: 0; box-shadow: none; transform: none;
 }
-.card-done.is-applied:hover .card-done-label-default,
-.card-done.is-applied:focus-visible .card-done-label-default { display: none; }
-.card-done.is-applied:hover .card-done-label-hover,
-.card-done.is-applied:focus-visible .card-done-label-hover { display: block; }
-.card-done.is-applied:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+.card-done.is-applied:hover::before,
+.card-done.is-applied:focus-visible::before { background: #3F3F46; }
+.card-done.is-applied:focus-visible { outline: none; }
+.card-done.is-applied:focus-visible::before { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .72); }
 .card[data-applied="1"] { opacity: .72; transition: opacity .16s ease, box-shadow .2s ease, border-color .2s ease; }
 .card[data-applied="1"]:hover, .card[data-applied="1"]:focus-within { opacity: 1; }
 .card[data-applied="1"] .card-title a { color: var(--ink-2); }
@@ -2672,8 +2685,7 @@ a.applied-item-title:hover { text-decoration: underline; text-underline-offset: 
 
 @media (max-width: 720px) {
   .card-done { top: 8px; right: 8px; height: 23px; padding: 0 8px 0 6px; font-size: 10.5px; gap: 3px; }
-  .card-done.is-applied { width: 26px; height: 92px; padding: 0 0 10px; font-size: 10px; letter-spacing: 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 9px), 0 100%); }
-  .card-done.is-applied .card-done-label { font-size: 10px; letter-spacing: .04em; }
+  .card-done.is-applied { width: 30px; height: 30px; }
   .applied-toggle { height: 30px; padding: 0 10px; font-size: 12px; border-radius: 9px; }
   .applied-open-btn { height: 26px; font-size: 11px; padding: 0 8px 0 10px; }
   .action-toast { bottom: 16px; font-size: 12px; }

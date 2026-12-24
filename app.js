@@ -1083,7 +1083,7 @@
         doneBtn.setAttribute("aria-pressed", "true");
         doneBtn.title = "지원 완료 기록 취소";
         doneBtn.setAttribute("aria-label", "지원 완료 기록 취소");
-        doneBtn.innerHTML = '<span class="card-done-label card-done-label-default">지원 완료</span><span class="card-done-label card-done-label-hover">기록 취소</span>';
+        doneBtn.innerHTML = ''; // 블랙 모서리 접힘 — 글자·체크 없이 모서리만(툴팁은 title/aria-label)
       } else {
         doneBtn.setAttribute("aria-pressed", "false");
         doneBtn.title = "지원 완료로 기록하고 목록에서 숨기기";
