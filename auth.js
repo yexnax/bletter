@@ -339,8 +339,10 @@
     if (!state.user) {
       state.profile = null;
       state.chatUnread = 0;
+      appliedReset();
       return Promise.resolve(null);
     }
+    appliedLoad(true);
     return loadProfile().then(function (profile) {
       return maybeApplyPendingReferral(profile);
     });
@@ -377,6 +379,318 @@
     try {
       document.dispatchEvent(new CustomEvent("bletter-auth", { detail: detail }));
     } catch (e) { /* noop */ }
+  }
+
+  /* ------------------------------------ 지원 완료(목록 숨김 + 기록) 저장소
+     public.user_campaign_states — 본인 행만(RLS)
+     · status 'applied' : 지원 완료로 기록 + 협업 목록에서 숨김 (기본)
+     · status 'hidden'  : 숨김 해제 — 기록은 남기고 협업 목록에는 다시 표시
+     · 변경은 먼저 화면에 반영(낙관적)한 뒤 DB에 저장, 실패하면 되돌리고 오류를 돌려줍니다.
+     · 상태가 바뀔 때마다 document 에 'bletter-applied' 이벤트(reason)를 보냅니다. */
+  var APPLIED_TABLE = "user_campaign_states";
+  var APPLIED_MEMO_MAX = 200;
+  var APPLIED_CHANNEL_LABEL = { "인스타그램": "인스타 피드", "릴스": "인스타 릴스", "클립": "네이버 클립" };
+  var appliedState = { loaded: false, loading: false, userId: null, rows: {}, waiters: [] };
+  var appliedChains = {};
+  var accountAppliedSite = "";
+
+  function appliedEmit(reason) {
+    try {
+      document.dispatchEvent(new CustomEvent("bletter-applied", {
+        detail: { reason: reason || "change", count: appliedCount(), rows: appliedList() }
+      }));
+    } catch (e) { /* noop */ }
+  }
+  function appliedList() {
+    return Object.keys(appliedState.rows).map(function (k) { return appliedState.rows[k]; })
+      .sort(function (a, b) {
+        var ta = Date.parse(a.created_at || "") || 0, tb = Date.parse(b.created_at || "") || 0;
+        if (ta !== tb) return tb - ta;
+        return String(a.campaign_id).localeCompare(String(b.campaign_id));
+      });
+  }
+  function appliedCount() { return Object.keys(appliedState.rows).length; }
+  function appliedGet(id) { return appliedState.rows[String(id)] || null; }
+  function appliedIsHidden(id) {
+    var r = appliedState.rows[String(id)];
+    return !!(r && r.status !== "hidden");
+  }
+  function appliedFlushWaiters() {
+    var w = appliedState.waiters; appliedState.waiters = [];
+    w.forEach(function (fn) { try { fn(); } catch (e) { /* noop */ } });
+  }
+  function appliedReset() {
+    appliedState = { loaded: true, loading: false, userId: null, rows: {}, waiters: [] };
+    appliedFlushWaiters();
+    appliedEmit("reset");
+  }
+  function appliedLoad(force) {
+    if (!sb || !state.user) {
+      if (appliedState.userId || appliedCount()) appliedReset();
+      return Promise.resolve([]);
+    }
+    var uid = state.user.id;
+    if (appliedState.userId === uid && appliedState.loaded && !force) return Promise.resolve(appliedList());
+    if (appliedState.loading && appliedState.userId === uid) {
+      return new Promise(function (resolve) { appliedState.waiters.push(function () { resolve(appliedList()); }); });
+    }
+    if (appliedState.userId !== uid) { appliedState.rows = {}; appliedState.loaded = false; }
+    appliedState.userId = uid; appliedState.loading = true;
+    return sb.from(APPLIED_TABLE)
+      .select("campaign_id,status,campaign_snapshot,memo,created_at,updated_at")
+      .eq("user_id", uid)
+      .order("updated_at", { ascending: false })
+      .then(function (res) {
+        appliedState.loading = false;
+        if (res && res.error) {
+          if (String(res.error.code || "") !== "42P01") pushErr(res.error);
+          if (state.user && state.user.id === uid) { appliedState.rows = {}; appliedState.loaded = true; }
+          appliedFlushWaiters(); appliedEmit("load");
+          return appliedList();
+        }
+        var rows = {};
+        ((res && res.data) || []).forEach(function (r) { if (r && r.campaign_id != null) rows[String(r.campaign_id)] = r; });
+        if (state.user && state.user.id === uid) { appliedState.rows = rows; appliedState.loaded = true; }
+        appliedFlushWaiters(); appliedEmit("load");
+        return appliedList();
+      })
+      .catch(function (e) {
+        appliedState.loading = false; pushErr(e); appliedFlushWaiters(); appliedEmit("load"); return appliedList();
+      });
+  }
+  // 같은 캠페인의 저장·삭제를 호출 순서대로 처리 (빠른 실행 취소로 upsert/delete가 뒤바뀌지 않게)
+  function appliedRun(id, op) {
+    var prev = appliedChains[id] || Promise.resolve();
+    var next = prev.then(op, op);
+    appliedChains[id] = next.then(function () { /* keep chain */ }, function () { /* swallow for chain */ });
+    return next;
+  }
+  function appliedUpsert(patch, reason) {
+    if (!sb || !state.user) return Promise.reject(new Error("not_authenticated"));
+    var uid = state.user.id;
+    var id = String((patch && patch.campaign_id) || "");
+    if (!id) return Promise.reject(new Error("invalid_campaign"));
+    var prev = appliedState.rows[id] ? Object.assign({}, appliedState.rows[id]) : null;
+    var nowIso = new Date().toISOString();
+    var base = prev || { user_id: uid, campaign_id: id, status: "applied", campaign_snapshot: {}, memo: "", created_at: nowIso };
+    var next = Object.assign({}, base, patch, { user_id: uid, campaign_id: id, updated_at: nowIso });
+    if (next.status !== "hidden") next.status = "applied";
+    if (!next.campaign_snapshot || typeof next.campaign_snapshot !== "object") next.campaign_snapshot = {};
+    next.memo = String(next.memo == null ? "" : next.memo).slice(0, APPLIED_MEMO_MAX);
+    appliedState.rows[id] = next;
+    appliedEmit(reason || "upsert");
+    var payload = { user_id: uid, campaign_id: id, status: next.status, campaign_snapshot: next.campaign_snapshot, memo: next.memo };
+    return appliedRun(id, function () {
+      return sb.from(APPLIED_TABLE)
+        .upsert(payload, { onConflict: "user_id,campaign_id" })
+        .then(function (res) { if (res && res.error) throw res.error; return next; });
+    }).catch(function (err) {
+      if (state.user && state.user.id === uid && appliedState.rows[id] === next) {
+        if (prev) appliedState.rows[id] = prev; else delete appliedState.rows[id];
+        appliedEmit("rollback");
+      }
+      throw err;
+    });
+  }
+  function appliedRemove(id) {
+    if (!sb || !state.user) return Promise.reject(new Error("not_authenticated"));
+    var uid = state.user.id; id = String(id);
+    var prev = appliedState.rows[id] || null;
+    if (!prev) return Promise.resolve(null);
+    delete appliedState.rows[id];
+    appliedEmit("remove");
+    return appliedRun(id, function () {
+      return sb.from(APPLIED_TABLE)
+        .delete()
+        .eq("user_id", uid)
+        .eq("campaign_id", id)
+        .then(function (res) { if (res && res.error) throw res.error; return prev; });
+    }).catch(function (err) {
+      if (state.user && state.user.id === uid && !appliedState.rows[id]) {
+        appliedState.rows[id] = prev;
+        appliedEmit("rollback");
+      }
+      throw err;
+    });
+  }
+
+  /* ------------------------------ 마이페이지 '내 지원 내역' 렌더 ------------------------------ */
+  function fmtDotDate(iso) {
+    try {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return "";
+      var parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(d).split("-");
+      return parts[0] + ". " + Number(parts[1]) + ". " + Number(parts[2]) + ".";
+    } catch (e) { return ""; }
+  }
+  function appliedSiteOf(row) {
+    var s = (row && row.campaign_snapshot) || {};
+    return String(s.site || s.source || "기타");
+  }
+  function appliedRewardText(s) {
+    s = s || {};
+    var r = Number(s.reward) || 0;
+    var unit = s.rewardUnit || "";
+    if (r > 0 && (unit === "원" || unit === "P")) return unit === "P" ? fmtNum(r) + "P" : "₩" + fmtNum(r);
+    var rt = String(s.rewardText || "").trim();
+    if (rt && rt !== "0P" && rt !== "0원" && rt !== "0") return rt;
+    if (s.rewardKind === "원고료 제안 가능") return "제안 가능";
+    return "제공형";
+  }
+  function appliedItemHTML(row) {
+    var s = (row && row.campaign_snapshot) || {};
+    var title = s.title || "제목 없는 캠페인";
+    var url = String(s.url || "");
+    var site = appliedSiteOf(row);
+    var chs = Array.isArray(s.channels) ? s.channels : [];
+    var chText = chs.map(function (c) { return APPLIED_CHANNEL_LABEL[c] || c; }).slice(0, 3).join(" · ");
+    var reward = appliedRewardText(s);
+    var date = fmtDotDate(row.created_at);
+    var hidden = row.status !== "hidden";
+    return (
+      '<li class="applied-item" data-campaign="' + esc(row.campaign_id) + '">' +
+        '<div class="applied-item-top">' +
+          (url
+            ? '<a class="applied-item-title" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(title) + "</a>"
+            : '<strong class="applied-item-title">' + esc(title) + "</strong>") +
+          '<span class="applied-item-state ' + (hidden ? "is-hidden" : "is-shown") + '">' + (hidden ? "목록 숨김 중" : "목록에 표시 중") + "</span>" +
+        "</div>" +
+        '<div class="applied-item-meta">' +
+          '<span class="applied-item-site">' + esc(site) + "</span>" +
+          (chText ? "<span>" + esc(chText) + "</span>" : "") +
+          '<span class="applied-item-reward">' + esc(reward) + "</span>" +
+        "</div>" +
+        '<div class="applied-item-date">' +
+          '<span>신청일 ' + esc(date) + "</span>" +
+          (url ? '<a class="applied-item-origin" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">원본 보기 ↗</a>' : "") +
+        "</div>" +
+        '<div class="applied-item-memo">' +
+          '<label class="applied-item-memo-field"><span class="sr-only">메모</span>' +
+            '<input type="text" class="applied-memo-input" data-memo-input maxlength="200" value="' + esc(row.memo || "") + '" placeholder="한 줄 메모 (예: 발표일 12/30, 제출 링크 확인)" autocomplete="off">' +
+          "</label>" +
+          '<button type="button" class="applied-memo-save" data-memo-save>메모 저장</button>' +
+        "</div>" +
+        '<div class="applied-item-actions">' +
+          (hidden
+            ? '<button type="button" class="applied-act" data-action="unhide">숨김 해제</button>'
+            : '<button type="button" class="applied-act" data-action="hide">다시 숨기기</button>') +
+          '<button type="button" class="applied-act applied-act-danger" data-action="delete">기록 삭제</button>' +
+        "</div>" +
+      "</li>"
+    );
+  }
+  function renderAccountApplied() {
+    var root = overlay && modalKind === "account" ? $("#accountApplied", overlay) : null;
+    if (!root) return;
+    var rows = appliedList();
+    var countEl = $("#accountAppliedCount", overlay);
+    if (countEl) countEl.textContent = "(" + fmtNum(rows.length) + "건)";
+    var chipsEl = $("#accountAppliedChips", overlay);
+    var listEl = $("#accountAppliedList", overlay);
+    var sites = {};
+    rows.forEach(function (r) { var s = appliedSiteOf(r); sites[s] = (sites[s] || 0) + 1; });
+    var siteList = Object.keys(sites).sort(function (a, b) { return (sites[b] - sites[a]) || a.localeCompare(b); });
+    if (accountAppliedSite && siteList.indexOf(accountAppliedSite) === -1) accountAppliedSite = "";
+    if (chipsEl) {
+      if (!rows.length) { chipsEl.innerHTML = ""; chipsEl.hidden = true; }
+      else {
+        chipsEl.hidden = false;
+        var html = '<button type="button" class="applied-chip" role="button" data-site="" aria-pressed="' + (accountAppliedSite === "" ? "true" : "false") + '">전체 <span class="count">' + fmtNum(rows.length) + "</span></button>";
+        siteList.forEach(function (s) {
+          html += '<button type="button" class="applied-chip" data-site="' + esc(s) + '" aria-pressed="' + (accountAppliedSite === s ? "true" : "false") + '">' + esc(s) + ' <span class="count">' + fmtNum(sites[s]) + "</span></button>";
+        });
+        chipsEl.innerHTML = html;
+      }
+    }
+    if (!listEl) return;
+    if (!rows.length) {
+      listEl.innerHTML = '<li class="applied-empty">아직 지원 완료로 기록한 캠페인이 없어요. 협업 목록에서 카드의 ‘지원 완료’를 누르면 여기에 차곡차곡 모여요.</li>';
+      return;
+    }
+    var shown = accountAppliedSite ? rows.filter(function (r) { return appliedSiteOf(r) === accountAppliedSite; }) : rows;
+    listEl.innerHTML = shown.map(appliedItemHTML).join("");
+  }
+  function setAccountAppliedMsg(text, ok) {
+    var el = overlay ? $("#accountAppliedMsg", overlay) : null;
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "applied-msg" + (text ? (ok ? " is-ok" : " is-error") : "");
+  }
+  function bindAccountApplied() {
+    var root = overlay ? $("#accountApplied", overlay) : null;
+    if (!root) return;
+    root.addEventListener("click", function (e) {
+      var chip = e.target.closest ? e.target.closest(".applied-chip") : null;
+      if (chip) {
+        accountAppliedSite = chip.getAttribute("data-site") || "";
+        setAccountAppliedMsg("", true);
+        renderAccountApplied();
+        return;
+      }
+      var memoBtn = e.target.closest ? e.target.closest("[data-memo-save]") : null;
+      if (memoBtn) {
+        var item = memoBtn.closest(".applied-item");
+        if (!item) return;
+        var id = item.getAttribute("data-campaign") || "";
+        var input = item.querySelector("[data-memo-input]");
+        var memo = input ? String(input.value || "").trim().slice(0, APPLIED_MEMO_MAX) : "";
+        memoBtn.disabled = true;
+        var oldLabel = memoBtn.textContent;
+        appliedUpsert({ campaign_id: id, memo: memo }, "memo").then(function () {
+          memoBtn.disabled = false;
+          memoBtn.textContent = "저장됨";
+          setAccountAppliedMsg("메모를 저장했어요.", true);
+          setTimeout(function () { if (memoBtn.isConnected) memoBtn.textContent = oldLabel; }, 1400);
+        }).catch(function () {
+          memoBtn.disabled = false;
+          memoBtn.textContent = oldLabel;
+          setAccountAppliedMsg("메모를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.", false);
+        });
+        return;
+      }
+      var act = e.target.closest ? e.target.closest("[data-action]") : null;
+      if (!act) return;
+      var rowEl = act.closest(".applied-item");
+      if (!rowEl) return;
+      var cid = rowEl.getAttribute("data-campaign") || "";
+      var action = act.getAttribute("data-action");
+      if (!cid || !appliedGet(cid)) return;
+      act.disabled = true;
+      if (action === "unhide") {
+        appliedUpsert({ campaign_id: cid, status: "hidden" }, "status").then(function () {
+          setAccountAppliedMsg("숨김을 해제했어요. 협업 목록에 다시 보여요.", true);
+          toast("숨김을 해제했어요. 협업 목록에 다시 보여요.");
+        }).catch(function () {
+          act.disabled = false;
+          setAccountAppliedMsg("숨김을 해제하지 못했어요. 잠시 후 다시 시도해 주세요.", false);
+        });
+      } else if (action === "hide") {
+        appliedUpsert({ campaign_id: cid, status: "applied" }, "status").then(function () {
+          setAccountAppliedMsg("다시 숨겼어요. 협업 목록에서 빠져요.", true);
+          toast("다시 숨겼어요. 협업 목록에서 빠져요.");
+        }).catch(function () {
+          act.disabled = false;
+          setAccountAppliedMsg("다시 숨기지 못했어요. 잠시 후 다시 시도해 주세요.", false);
+        });
+      } else if (action === "delete") {
+        appliedRemove(cid).then(function () {
+          setAccountAppliedMsg("기록을 삭제했어요. 협업 목록에 다시 보여요.", true);
+          toast("기록을 삭제했어요. 협업 목록에 다시 보여요.");
+        }).catch(function () {
+          act.disabled = false;
+          setAccountAppliedMsg("기록을 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.", false);
+        });
+      }
+    });
+    root.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter") return;
+      var input = e.target && e.target.matches && e.target.matches("[data-memo-input]") ? e.target : null;
+      if (!input) return;
+      e.preventDefault();
+      var item = input.closest(".applied-item");
+      var btn = item ? item.querySelector("[data-memo-save]") : null;
+      if (btn) btn.click();
+    });
   }
 
   /* ----------------------------------------------------------- auth chip */
@@ -1053,6 +1367,15 @@
             '<div class="account-stat"><span>연속 출석</span><strong id="accountStreak">' + esc((p.streak_count || 0) + "일") + "</strong></div>" +
           "</div>" +
           '<button type="button" class="account-checkin" id="accountCheckinBtn">오늘의 레터 열기 <span aria-hidden="true">→</span></button>' +
+          '<div class="account-applied" id="accountApplied">' +
+            '<div class="account-applied-head">' +
+              '<h3 class="account-applied-title">내 지원 내역 <span class="account-applied-count" id="accountAppliedCount">(0건)</span></h3>' +
+              '<a class="account-applied-open" id="accountAppliedOpen" href="./?applied=1">협업 목록에서 보기 →</a>' +
+            "</div>" +
+            '<div class="applied-chips" id="accountAppliedChips" role="group" aria-label="플랫폼별 지원 건수" hidden></div>' +
+            '<p class="applied-msg" id="accountAppliedMsg" role="status" aria-live="polite"></p>' +
+            '<ul class="applied-list" id="accountAppliedList"><li class="applied-empty">불러오는 중…</li></ul>' +
+          "</div>" +
           '<div class="account-recovery-banner" id="accountRecoveryBanner" role="status" aria-live="polite" hidden>재설정 링크로 접속했어요. 아래에서 새 비밀번호를 입력해 주세요.</div>' +
           '<div class="account-pw" id="accountPassword">' +
             '<h3 class="account-pw-title" id="accountPwTitle">비밀번호 변경</h3>' +
@@ -1207,8 +1530,35 @@
     if (!state.user) { openAuthModal("login"); return; }
     var recovery = !!(opts && opts.recovery);
     var focusBrand = !!(opts && opts.brand);
+    accountAppliedSite = "";
     openModalShell("account");
     overlay.innerHTML = accountModalHTML();
+    renderAccountApplied();
+    bindAccountApplied();
+    appliedLoad(false).then(function () {
+      if (modalKind !== "account") return;
+      renderAccountApplied();
+    });
+    var appliedOpen = $("#accountAppliedOpen", overlay);
+    if (appliedOpen) {
+      appliedOpen.addEventListener("click", function (e) {
+        // 협업 목록(index.html)에 이미 있으면 페이지 이동 없이 모달만 닫고 '지원 완료 포함'을 켭니다.
+        if (document.getElementById("cardGrid")) {
+          e.preventDefault();
+          closeModal();
+          var tg = document.getElementById("showAppliedToggle");
+          if (tg && !tg.hidden && tg.getAttribute("aria-pressed") !== "true") tg.click();
+          var grid = document.getElementById("cardGrid");
+          if (grid && grid.scrollIntoView) grid.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+    }
+    if (opts && opts.applied) {
+      setTimeout(function () {
+        var sec = overlay && modalKind === "account" ? $("#accountApplied", overlay) : null;
+        if (sec && sec.scrollIntoView) sec.scrollIntoView({ block: "start" });
+      }, 60);
+    }
     if (recovery) {
       var rb = $("#accountRecoveryBanner", overlay);
       if (rb) rb.hidden = false;
@@ -1449,13 +1799,38 @@
       return sb.rpc("daily_checkin");
     },
     ledger: loadLedger,
-    reasonLabels: REASON_LABELS
+    reasonLabels: REASON_LABELS,
+    applied: {
+      list: appliedList,
+      count: appliedCount,
+      get: appliedGet,
+      has: function (id) { return !!appliedGet(id); },
+      isHidden: appliedIsHidden,
+      load: appliedLoad,
+      markApplied: function (campaignId, snapshot) {
+        return appliedUpsert({ campaign_id: String(campaignId), status: "applied", campaign_snapshot: snapshot || {} }, "upsert");
+      },
+      remove: appliedRemove,
+      setStatus: function (id, status) {
+        return appliedUpsert({ campaign_id: String(id), status: status === "hidden" ? "hidden" : "applied" }, "status");
+      },
+      saveMemo: function (id, memo) {
+        return appliedUpsert({ campaign_id: String(id), memo: String(memo == null ? "" : memo).trim().slice(0, APPLIED_MEMO_MAX) }, "memo");
+      }
+    }
   };
   window.BletterAuth = api;
 
   /* ----------------------------------------------------------------- init */
   function init() {
     mountChip();
+    // '내 지원 내역'은 지원 완료 기록이 바뀔 때마다(다른 페이지의 카드 조작 포함) 다시 그립니다.
+    document.addEventListener("bletter-applied", function (e) {
+      if (modalKind !== "account") return;
+      var reason = e && e.detail && e.detail.reason;
+      if (reason === "memo") return; // 메모 입력 중 포커스가 풀리지 않도록 목록을 다시 그리지 않음
+      renderAccountApplied();
+    });
     if (!sb) {
       state.ready = true;
       emit();
@@ -1491,6 +1866,7 @@
               state.session = session;
               state.user = session.user;
               if (changed) {
+                appliedLoad(true);
                 loadProfile().then(function () { emit(); });
               } else {
                 emit();

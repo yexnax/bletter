@@ -13,7 +13,7 @@
 --
 -- ▶ 포함 목록
 --   테이블  : profiles, point_rules, point_ledger, lounge_posts, lounge_images,
---             lounge_reports, chat_rooms, chat_messages, push_subscriptions
+--             lounge_reports, chat_rooms, chat_messages, push_subscriptions, user_campaign_states
 --   뷰      : public_profiles (닉네임·아바타 공개용)
 --   RLS     : 전 테이블 행 단위 보안 정책 (본인 글/참여자만 읽고 쓰기)
 --   Storage : storage.buckets 'lounge-images' (공개 읽기 · 인증 사용자 본인 폴더 쓰기)
@@ -658,6 +658,70 @@ create trigger push_subscriptions_set_updated_at
   for each row execute function public.set_updated_at();
 
 -- ---------------------------------------------------------------
+-- 9-B. user_campaign_states — 지원 완료(목록 숨김 + 기록) · 내 지원 내역 (2026-12-24)
+--   status = 'applied' : 지원 완료로 기록 + 협업 목록에서 숨김 (기본)
+--   status = 'hidden'  : 숨김 해제 — 기록은 남기고 협업 목록에는 다시 표시
+-- ---------------------------------------------------------------
+create table if not exists public.user_campaign_states (
+  user_id           uuid not null references auth.users(id) on delete cascade,
+  campaign_id       text not null,
+  status            text not null default 'applied'
+                    constraint user_campaign_states_status_check
+                    check (status in ('applied', 'hidden')),
+  campaign_snapshot jsonb not null default '{}'::jsonb
+                    constraint user_campaign_states_snapshot_check
+                    check (jsonb_typeof(campaign_snapshot) = 'object' and pg_column_size(campaign_snapshot) <= 8192),
+  memo              text not null default ''
+                    constraint user_campaign_states_memo_len
+                    check (char_length(memo) <= 200),
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now(),
+  primary key (user_id, campaign_id),
+  constraint user_campaign_states_id_len
+    check (char_length(campaign_id) between 1 and 128)
+);
+create index if not exists user_campaign_states_user_status_idx
+  on public.user_campaign_states (user_id, status, updated_at desc);
+
+create or replace function public.user_campaign_states_touch()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists user_campaign_states_touch on public.user_campaign_states;
+create trigger user_campaign_states_touch
+  before update on public.user_campaign_states
+  for each row execute function public.user_campaign_states_touch();
+
+alter table public.user_campaign_states enable row level security;
+revoke all on table public.user_campaign_states from public;
+revoke all on table public.user_campaign_states from anon;
+grant select, insert, update, delete on table public.user_campaign_states to authenticated;
+revoke truncate, references, trigger on table public.user_campaign_states from authenticated;
+grant all on table public.user_campaign_states to service_role;
+
+drop policy if exists "user_campaign_states_select_own" on public.user_campaign_states;
+create policy "user_campaign_states_select_own" on public.user_campaign_states
+  for select to authenticated using (auth.uid() = user_id);
+
+drop policy if exists "user_campaign_states_insert_own" on public.user_campaign_states;
+create policy "user_campaign_states_insert_own" on public.user_campaign_states
+  for insert to authenticated with check (auth.uid() = user_id);
+
+drop policy if exists "user_campaign_states_update_own" on public.user_campaign_states;
+create policy "user_campaign_states_update_own" on public.user_campaign_states
+  for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "user_campaign_states_delete_own" on public.user_campaign_states;
+create policy "user_campaign_states_delete_own" on public.user_campaign_states
+  for delete to authenticated using (auth.uid() = user_id);
+
+-- ---------------------------------------------------------------
 -- 10. Storage — 'lounge-images' 버킷 (공개 읽기 · 인증 사용자 본인 폴더 쓰기)
 --     경로 규칙: lounge-images/<auth.uid()>/<post_id>/<file>.jpg
 -- ---------------------------------------------------------------
@@ -1072,6 +1136,7 @@ grant select, insert on public.lounge_reports to authenticated;
 grant select, insert, update on public.chat_rooms to authenticated;
 grant select, insert, update, delete on public.chat_messages to authenticated;
 grant select, insert, update, delete on public.push_subscriptions to authenticated;
+grant select, insert, update, delete on public.user_campaign_states to authenticated;
 grant execute on function public.daily_checkin() to authenticated;
 grant execute on function public.apply_referral(text) to authenticated;
 grant execute on function public.bump_lounge_post(uuid) to authenticated;

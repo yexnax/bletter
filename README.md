@@ -522,6 +522,17 @@ python3 scripts/validate_data.py data/campaigns.json
 | RLS·로직 검증 | anon HTTP: 신규 RPC 5종 모두 **401 permission denied**, `brand_inquiries`·`lounge_reports` GET **401**. 일반 회원(authenticated + member sub): RPC 5종 모두 `forbidden`, `brand_inquiries` 0행·남의 `lounge_reports` 0행·남의 `point_ledger` 0행. 관리자(트랜잭션 롤백): `+10P`→잔액 2100·원장 1행, `-5000P`→`insufficient_points`, `0`→`delta_must_not_be_zero`, 상태 저장(active+memo)·잘못된 상태(`invalid_status`), `admin_list_ledger` 9행, 글 숨김→`hidden`→복구→`open`, 신고 처리→`resolved` 확인. 롤백 후 실데이터 무변경(가입자 2·신고 0·글 0·원장 7·포인트 2500/2100) |
 | 캐시 | `admin.html`·`admin.js` `?v=20261224-admin2`, `sw.js` `bletter-v38` — `admin.html`·`admin.js`는 서비스워커 캐시 제외 유지 |
 
+### 2026-12-24 (6) 지원 완료(목록 숨김 + 기록) · 내 지원 내역 한눈에 보기
+
+| 항목 | 결과 |
+| --- | --- |
+| DB (`Supabase`) | `supabase/migrations/2026-12-24_user_campaign_states.sql` 적용 완료 · `supabase/schema.sql` 9-B 섹션 동기화 — `public.user_campaign_states` (PK `user_id, campaign_id` · `status` `applied`/`hidden` · `campaign_snapshot jsonb` 최대 8KB · `memo` 최대 200자 · `created_at/updated_at` · 인덱스 `(user_id, status, updated_at desc)` · `updated_at` 자동 갱신 트리거 · RLS 본인 행만 SELECT/INSERT/UPDATE/DELETE · anon 전면 차단) |
+| 카드 버튼 | 각 캠페인 카드 우상단의 작은 `지원 완료` 칩(화이트 유리질 · 체크 아이콘). **로그인**: 누르면 낙관적으로 목록에서 즉시 숨기고 `user_campaign_states`에 upsert(`status:'applied'`, `campaign_snapshot`) → 실패 시 롤백 + 오류 토스트 · 4초 토스트 `지원 완료로 기록·숨김 처리했어요` + `실행 취소`(DELETE + 즉시 복구). **비로그인**: 버튼은 보이고 누르면 `로그인하면 폰·PC 어디서든 자동 저장돼요` 안내와 함께 로그인/회원가입 모달 |
+| 필터 | 툴바 `지원 완료 포함` 토글(로그인 시 표시 · 기본 OFF = 숨김 · ON = `지원 완료` 배지 카드로 다시 보임 + 버튼이 `기록 취소`로 동작 · `?applied=1` 링크 호환) · `내 지원 내역 N` 바로 열기 버튼. 숨김 건은 결과 수·필터 칩 숫자에서도 제외 |
+| 내 지원 내역 | 마이페이지(계정 모달) 안 `내 지원 내역 (N건)` 섹션 — 플랫폼(사이트)별 요약 칩(`전체 N`, `리뷰노트 X`, `태그바이 Y` … 클릭 시 필터) · 항목별 제목·플랫폼·채널·금액/포인트·신청일·원본 보기 링크 · 한 줄 메모 저장(최대 200자) · `숨김 해제`/`다시 숨기기` · `기록 삭제`. `campaigns.json`에서 마감·삭제된 캠페인도 `campaign_snapshot`으로 계속 표시 |
+| 상태 | `applied` = 지원 완료로 기록 + 협업 목록에서 숨김(기본) / `hidden` = 숨김 해제(기록은 남기고 목록에 다시 표시) |
+| i18n·캐시 | 새 UI 문구 4개국어(KO·EN·中文·日本語) 등록 · 전 페이지 `?v=20261224-applied1` · `sw.js` `bletter-v39` |
+
 ---
 
 ## 10. 남은 일 / 다음 단계

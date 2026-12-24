@@ -89,7 +89,8 @@
     regions: new Set(),
     sources: new Set(),
     categories: new Set(),
-    sort: "cash"         // 기본: 수익 높은순 (URL ?sort=... 로 바꿀 수 있음)
+    sort: "cash",        // 기본: 수익 높은순 (URL ?sort=... 로 바꿀 수 있음)
+    showApplied: false   // 지원 완료로 숨긴 캠페인까지 보기 (기본 OFF = 숨김)
   };
 
   var generatedAtDate = null;
@@ -258,6 +259,137 @@
     return false;
   }
 
+  /* ----------------------------------------- 지원 완료 (목록 숨김 + 기록) ---
+     - 로그인 사용자: 카드의 [지원 완료] → 낙관적으로 목록에서 숨기고 user_campaign_states 에 저장
+       ('내 지원 내역'과 '지원 완료 포함' 보기는 auth.js 의 BletterAuth.applied 가 담당)
+     - 비로그인: 버튼은 보이되, 누르면 로그인 안내와 함께 로그인/회원가입 모달 */
+  var lastAppliedSig = "";
+  var appliedToastEl = null;
+  var appliedToastTimer = null;
+
+  function appliedApi() { return (window.BletterAuth && window.BletterAuth.applied) || null; }
+  function isAppliedHidden(item) {
+    var ap = appliedApi();
+    return !!(ap && ap.isHidden(item.id));
+  }
+  function appliedSignature() {
+    var ap = appliedApi();
+    if (!ap) return "";
+    return ap.list().filter(function (r) { return r && r.status !== "hidden"; })
+      .map(function (r) { return String(r.campaign_id); }).sort().join("|");
+  }
+  function visibleList() {
+    return ALL.filter(function (c) { return state.showApplied || !isAppliedHidden(c); });
+  }
+  function syncAppliedControls() {
+    var A = window.BletterAuth;
+    var ap = appliedApi();
+    var logged = !!(A && A.isLoggedIn && A.isLoggedIn());
+    var toggle = $("#showAppliedToggle");
+    if (toggle) {
+      toggle.hidden = !logged;
+      toggle.setAttribute("aria-pressed", state.showApplied ? "true" : "false");
+    }
+    var openBtn = $("#openAppliedBtn");
+    if (openBtn) {
+      openBtn.hidden = !logged;
+      var cEl = $("#openAppliedCount");
+      if (cEl) cEl.textContent = fmt(ap ? ap.count() : 0);
+    }
+  }
+  function hideActionToast() {
+    if (appliedToastTimer) { clearTimeout(appliedToastTimer); appliedToastTimer = null; }
+    if (!appliedToastEl) return;
+    var el = appliedToastEl;
+    appliedToastEl = null;
+    el.classList.remove("is-show");
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 220);
+  }
+  function showActionToast(message, actionLabel, onAction, ms) {
+    hideActionToast();
+    var el = document.createElement("div");
+    el.className = "action-toast";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    var txt = document.createElement("span");
+    txt.className = "action-toast-text";
+    txt.textContent = message;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "action-toast-btn";
+    btn.textContent = actionLabel;
+    btn.addEventListener("click", function () {
+      hideActionToast();
+      if (onAction) onAction();
+    });
+    el.appendChild(txt);
+    el.appendChild(btn);
+    document.body.appendChild(el);
+    appliedToastEl = el;
+    requestAnimationFrame(function () { if (appliedToastEl === el) el.classList.add("is-show"); });
+    appliedToastTimer = setTimeout(hideActionToast, ms || 4000);
+  }
+  function snapshotOf(item) {
+    return {
+      title: String(item.title || "").slice(0, 300),
+      site: item.site || "",
+      source: item.source || "",
+      url: item.url || "",
+      image: item.image || "",
+      channels: (item.channels || []).slice(0, 6),
+      reward: Number(item.reward) || 0,
+      rewardText: item.rewardText || "",
+      rewardUnit: item.rewardUnit != null ? item.rewardUnit : rewardUnitOf(item),
+      rewardKind: item.rewardKind || "",
+      deadline: item.deadline || "",
+      alwaysOpen: !!item.alwaysOpen,
+      regions: (item.regions || []).slice(0, 6),
+      offer: String(item.offer || "").slice(0, 300),
+      category: item.category || "",
+      types: (item.types || []).slice(0, 4),
+      firstSeen: item.firstSeen || ""
+    };
+  }
+  function findCampaign(id) {
+    for (var i = 0; i < ALL.length; i++) if (String(ALL[i].id) === String(id)) return ALL[i];
+    return null;
+  }
+  function handleCardDone(id) {
+    var A = window.BletterAuth;
+    var ap = appliedApi();
+    if (!A || !ap || !A.isLoggedIn()) {
+      if (A && typeof A.openAuthModal === "function") {
+        A.openAuthModal("login", "로그인하면 폰·PC 어디서든 자동 저장돼요");
+      }
+      return;
+    }
+    var rec = ap.get(id);
+    if (rec) {
+      // 기록 취소 — 카드의 버튼은 '지원 완료 포함' 보기에서 기록 취소로 동작
+      ap.remove(id).then(function () {
+        if (A.toast) A.toast("기록을 취소했어요. 지원 완료 표시를 지웠어요.");
+      }).catch(function () {
+        if (A.toast) A.toast("기록을 취소하지 못했어요. 잠시 후 다시 시도해 주세요.");
+      });
+      return;
+    }
+    var item = findCampaign(id);
+    if (!item) return;
+    ap.markApplied(id, snapshotOf(item)).then(function () {
+      showActionToast("지원 완료로 기록·숨김 처리했어요", "실행 취소", function () {
+        var ap2 = appliedApi();
+        if (!ap2) return;
+        ap2.remove(id).then(function () {
+          if (A.toast) A.toast("숨김을 취소했어요. 목록에 다시 보여요.");
+        }).catch(function () {
+          if (A.toast) A.toast("실행 취소하지 못했어요. 잠시 후 다시 시도해 주세요.");
+        });
+      }, 4000);
+    }).catch(function () {
+      if (A.toast) A.toast("지원 완료로 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
+    });
+  }
+
   /* ----------------------------------------------------------- data --- */
   function loadData() {
     return fetch(CFG.dataUrl, { cache: "no-cache" })
@@ -285,6 +417,8 @@
         computeCounts();
         updateStats(data);
         buildFilterChips();
+        syncAppliedControls();
+        lastAppliedSig = appliedSignature();
         apply();
       })
       .catch(function (err) {
@@ -438,7 +572,7 @@
   // 필터 칩 숫자(facet counts): 자기 그룹의 선택만 빼고 나머지 현재 조건(검색어·뷰·다른 필터)을
   // 모두 적용한 실제 결과 건수. 클릭했을 때 나오는 결과 수와 100% 일치한다.
   function applyFacetCounts() {
-    var base = ALL;
+    var base = visibleList();
     var facets = { channel: {}, type: {}, region: {}, source: {}, category: {}, channelAll: 0 };
     // 칩으로 존재하는 모든 지역 값 (스코프 전체 기준)
     var regionChipValues = Object.keys(counts.region || {});
@@ -486,6 +620,8 @@
     $("#sortSelect").value = state.sort;
     // 옛 '글로벌 협업' 탭 링크(?view=global) 호환 — 통합 '협업' 화면에서 샤오홍슈 채널 필터를 자동 선택
     if (p.get("view") === "global") state.channels.add("샤오홍슈");
+    // ?applied=1 — 마이페이지 '내 지원 내역'의 [협업 목록에서 보기] 링크: 숨긴 지원 완료 캠페인까지 표시
+    if (p.get("applied") === "1") state.showApplied = true;
     ["ch", "type", "region", "site", "cat"].forEach(function (key) {
       var raw = p.get(key);
       if (!raw) return;
@@ -639,8 +775,9 @@
   /* ---------------------------------------------------------- render */
   function apply(options) {
     options = options || {};
+    var prevRendered = rendered;
     var sortFn = SORTERS[state.sort] || SORTERS.cash;
-    FILTERED = ALL.filter(function (c) { return matches(c); });
+    FILTERED = ALL.filter(function (c) { return matches(c) && (state.showApplied || !isAppliedHidden(c)); });
     FILTERED.sort(sortFn);
 
     var grid = $("#cardGrid");
@@ -649,6 +786,7 @@
     houseInserted = false;
     syncURL();
     syncChipStates();
+    syncAppliedControls();
     applyFacetCounts();
     updateSummary();
     renderActiveFilters();
@@ -658,12 +796,18 @@
     if (FILTERED.length === 0) {
       empty.hidden = false;
       $("#loadMoreWrap").hidden = true;
-      $("#emptyTitle").textContent = state.q ? '“' + state.q + '”에 맞는 협업 캠페인이 없어요' : "조건에 맞는 협업 캠페인이 없어요";
-      $("#emptyDesc").textContent = "검색어를 바꾸거나 필터를 줄여서 다시 찾아보세요.";
+      var hiddenMatch = state.showApplied ? 0 : ALL.filter(function (c) { return matches(c) && isAppliedHidden(c); }).length;
+      if (hiddenMatch > 0) {
+        $("#emptyTitle").textContent = "모두 지원 완료로 숨겨져 있어요";
+        $("#emptyDesc").textContent = "‘지원 완료 포함’을 켜면 숨긴 캠페인 " + fmt(hiddenMatch) + "건을 다시 볼 수 있어요.";
+      } else {
+        $("#emptyTitle").textContent = state.q ? '“' + state.q + '”에 맞는 협업 캠페인이 없어요' : "조건에 맞는 협업 캠페인이 없어요";
+        $("#emptyDesc").textContent = "검색어를 바꾸거나 필터를 줄여서 다시 찾아보세요.";
+      }
       return;
     }
     empty.hidden = true;
-    renderChunk();
+    renderChunk(options.keepRendered ? Math.max(PAGE_SIZE, prevRendered) : PAGE_SIZE);
     if (options.scrollToResults) {
       var res = $("#results");
       if (res && res.scrollIntoView) res.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -673,7 +817,7 @@
   function updateSummary() {
     var el = $("#resultSummary");
     if (!el) return;
-    var total = ALL.length;
+    var total = visibleList().length;
     var html = '캠페인 <strong class="rs-num">' + fmt(FILTERED.length) + "</strong>";
     if (state.q) html += ' <span class="rs-q">· “' + escapeHtml(state.q) + '”</span>';
     if (total !== FILTERED.length) html += ' <span class="result-of">/ 전체 ' + fmt(total) + "</span>";
@@ -856,6 +1000,25 @@
       applyEl.style.display = "none";
     }
 
+    // 카드 우상단 [지원 완료] — 로그인: 기록 후 목록에서 숨김 / 기록이 있으면 [기록 취소] 배지
+    var doneBtn = $(".card-done", node);
+    if (doneBtn) {
+      var rec = appliedApi() && appliedApi().get(item.id);
+      if (rec) {
+        node.dataset.applied = "1";
+        doneBtn.classList.add("is-applied");
+        doneBtn.setAttribute("aria-pressed", "true");
+        doneBtn.title = "지원 완료 기록 취소";
+        doneBtn.setAttribute("aria-label", "지원 완료 기록 취소");
+        doneBtn.innerHTML = '<span class="card-done-label">기록 취소</span>';
+      } else {
+        doneBtn.setAttribute("aria-pressed", "false");
+        doneBtn.title = "지원 완료로 기록하고 목록에서 숨기기";
+        doneBtn.setAttribute("aria-label", "지원 완료로 기록하고 목록에서 숨기기");
+        doneBtn.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="card-done-label">지원 완료</span>';
+      }
+    }
+
     // 결제 후 리뷰(페이백·구매형·구매평) 캠페인 — 삭제·숨김 없이, 우하단 금액/포인트 칩 바로 앞(왼쪽)에 다크 잉크 '페이백' 칩을 나란히 붙인다
     if (item._payback) {
       var pb = document.createElement("span");
@@ -979,10 +1142,11 @@
     return a;
   }
 
-  function renderChunk() {
+  function renderChunk(chunkSize) {
     var grid = $("#cardGrid");
     var frag = document.createDocumentFragment();
-    var end = Math.min(FILTERED.length, rendered + PAGE_SIZE);
+    var size = typeof chunkSize === "number" && chunkSize > 0 ? chunkSize : PAGE_SIZE;
+    var end = Math.min(FILTERED.length, rendered + size);
     var added = 0;
     var hc = houseCardConfig();
     var houseReady = !!(hc && FILTERED.length >= hc.insertAfter);
@@ -1176,7 +1340,58 @@
       apply();
     });
 
-    $("#loadMore").addEventListener("click", renderChunk);
+    $("#loadMore").addEventListener("click", function () { renderChunk(); });
+
+    // 카드 [지원 완료 · 기록 취소] 버튼 (위임)
+    var cardGrid = $("#cardGrid");
+    if (cardGrid) {
+      cardGrid.addEventListener("click", function (e) {
+        var btn = e.target.closest ? e.target.closest(".card-done") : null;
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        var card = btn.closest("article.card[data-id]");
+        if (!card) return;
+        handleCardDone(card.dataset.id);
+      });
+    }
+
+    // 툴바: [지원 완료 포함] 토글 · [내 지원 내역] 바로 열기
+    var toggle = $("#showAppliedToggle");
+    if (toggle) {
+      toggle.addEventListener("click", function () {
+        state.showApplied = !state.showApplied;
+        toggle.setAttribute("aria-pressed", state.showApplied ? "true" : "false");
+        apply();
+      });
+    }
+    var openApplied = $("#openAppliedBtn");
+    if (openApplied) {
+      openApplied.addEventListener("click", function () {
+        var A = window.BletterAuth;
+        if (A && typeof A.openAccountModal === "function") A.openAccountModal({ applied: true });
+      });
+    }
+
+    // 지원 완료 기록이 바뀌면(로그인·로그아웃 · 카드 조작 · 마이페이지 조작) 목록을 다시 계산
+    document.addEventListener("bletter-applied", function (e) {
+      var reason = e && e.detail && e.detail.reason;
+      var sig = appliedSignature();
+      syncAppliedControls();
+      if (reason === "memo" || sig === lastAppliedSig) return;
+      lastAppliedSig = sig;
+      apply({ keepRendered: true });
+    });
+    document.addEventListener("bletter-auth", function (e) {
+      var logged = !!(e && e.detail && e.detail.loggedIn);
+      if (!logged) state.showApplied = false;
+      var sig = appliedSignature();
+      syncAppliedControls();
+      if (sig !== lastAppliedSig) {
+        lastAppliedSig = sig;
+        apply({ keepRendered: true });
+      }
+    });
 
     // 필터 드롭다운(유형·지역·사이트): 한 번에 하나만 열고, 바깥 클릭·ESC로 닫기
     var drops = $$("details.fdrop");
@@ -1382,6 +1597,7 @@
     document.documentElement.classList.toggle("ads-on", adsActive());
     bindEvents();
     bindGuestApplyLimit();
+    syncAppliedControls();
     initAboutModal();
     // 정적 광고 슬롯(상단·사이드바) 채우기 — 설정 전이면 숨김
     $$(".ad-slot[data-ad]").forEach(function (el) { fillAdSlot(el); });
