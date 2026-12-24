@@ -632,6 +632,7 @@
       if (appliedApi() && appliedApi().get(p.id)) return;
       markAppliedWithUndo(p.id, findCampaign(p.id) || p.item);
     });
+    if (RETURN_DEBUG) window.__RETURN_TEST__ = { show: maybeShowReturnPrompt, isOpen: function () { return !!(returnPromptEl && !returnPromptEl.hidden); } };
   }
 
   /* ----------------------------------------------------------- data --- */
